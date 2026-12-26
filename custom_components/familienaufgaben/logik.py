@@ -1471,9 +1471,10 @@ def _kennzahlen(aufgaben, heute, personen, namen):
     z = {"neu": 0, "planung": 0, "arbeit": 0, "erledigt": 0}
     ueber = 0
     heute_n = 0
+    faellig = 0
     pro = {}
     for p in personen:
-        pro[p] = {"offen": 0, "ueberfaellig": 0, "heute": 0, "aufgaben": []}
+        pro[p] = {"offen": 0, "ueberfaellig": 0, "heute": 0, "faellig": 0, "aufgaben": []}
     offen_liste = []
     for a in aufgaben:
         s = a.get("status")
@@ -1488,6 +1489,8 @@ def _kennzahlen(aufgaben, heute, personen, namen):
             ueber += 1
         if ist_heute:
             heute_n += 1
+        if ist_ueber or ist_heute:
+            faellig += 1
         offen_liste.append(a)
         for p in set((a.get("macher") or []) + (a.get("fuer") or [])):
             if p in pro:
@@ -1496,11 +1499,14 @@ def _kennzahlen(aufgaben, heute, personen, namen):
                     pro[p]["ueberfaellig"] += 1
                 if ist_heute:
                     pro[p]["heute"] += 1
+                # jede Aufgabe einmal, auch wenn sie überfällig ist und heute ansteht (Zahl im Menü, ab 1.19.0)
+                if ist_ueber or ist_heute:
+                    pro[p]["faellig"] += 1
                 if len(pro[p]["aufgaben"]) < 25:
                     pro[p]["aufgaben"].append(a.get("titel"))
     offen_liste.sort(key=lambda a: (a.get("geplant") or a.get("frist") or "9999", a.get("erstellt") or ""))
     return {
-        "offen": len(offen_liste), "zaehlung": z, "ueberfaellig": ueber, "heute": heute_n,
+        "offen": len(offen_liste), "zaehlung": z, "ueberfaellig": ueber, "heute": heute_n, "faellig": faellig,
         "pro_person": pro, "naechste": [a.get("titel") for a in offen_liste[:10]],
     }
 

@@ -72,3 +72,12 @@ Karte: Abschnitte stehen als Kommentar im Code (`grep -n -- "// ---"`), z. B. �
   `_verbund_melden` an `pebs_assistent.verbund_status`; selbst geändert löscht den Vermerk `verbund`. Nach jeder Änderung
   Ereignis `pebs_verbund_geaendert`. Karte: gemeinsamer Baustein `PebsVerbund` (gleich in allen peBs-Karten, nach
   „Markieren und kopieren“) unter Aufgaben mit Verweis (`.a-verbund`), Fuß „Erledigt … in <von_name>“.
+
+## Zahlen vom Menü bis zum Eintrag (ab 1.19.0, Regel für alle peBs-Karten)
+
+- Wunsch des Nutzers: Jede Zahl im Menü führt über Tab → Reiter der Karte → Bereich bis zum einzelnen Eintrag; auf jeder
+  Ebene ergibt die Summe die Zahl darüber. Keine Zahl neben der Kartenüberschrift. Orange (`.g-zahl`) zählt im Menü mit,
+  `.g-zahl.grau` ist nur eine Anzahl. Die Zahl links, am Tab und die Farben setzt „peBs Menü-Zahlen“
+  (`www/peBs-menue-zahlen/peBs-menue-zahlen.js` in Home Assistant, Liste PUNKTE) – ändert sich hier, was zählt, dort mitziehen.
+- Hier: `_zaehlt`/`_zahlen` in der Karte, Attribut `faellig` der Sensoren (`logik.py`: jede Aufgabe einmal, auch wenn sie
+  überfällig ist und heute ansteht). Beides gleich halten.

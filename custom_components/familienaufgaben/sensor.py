@@ -116,6 +116,7 @@ class GesamtSensor(_Basis):
             "erledigt": z.get("erledigt", 0),
             "ueberfaellig": k.get("ueberfaellig", 0),
             "heute": k.get("heute", 0),
+            "faellig": k.get("faellig", 0),
             "naechste": k.get("naechste", []),
             "stand": k.get("stand"),
             # Seite mit der Karte (Option „Link“) – andere Karten bauen daraus „…?aufgabe=<id>“
@@ -149,6 +150,7 @@ class PersonenSensor(_Basis):
             "offen": 0,
             "ueberfaellig": 0,
             "heute": 0,
+            "faellig": 0,
             "aufgaben": [],
         }
 
@@ -163,5 +165,6 @@ class PersonenSensor(_Basis):
             "person": self._person,
             "ueberfaellig": w.get("ueberfaellig", 0),
             "heute": w.get("heute", 0),
+            "faellig": w.get("faellig", 0),
             "aufgaben": w.get("aufgaben", []),
         }

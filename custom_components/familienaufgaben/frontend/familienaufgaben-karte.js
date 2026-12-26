@@ -7,7 +7,7 @@
  * Für andere Karten: customElements.get("familienaufgaben-karte").neueAufgabe(hass, vorlage) öffnet das Formular
  * „Neue Aufgabe“ vorausgefüllt über der aktuellen Seite (siehe dort).
  */
-const FA_VERSION = "1.18.1";
+const FA_VERSION = "1.19.0";
 
 const STATUS = [
   { id: "neu", name: "Neu", icon: "mdi:inbox-arrow-down", farbe: "#2b8be6" },
@@ -529,6 +529,14 @@ const CSS_KARTE = `
     background: color-mix(in srgb, var(--secondary-background-color) 75%, transparent); }
   .u-kopf .u-icon { --mdc-icon-size: 18px; color: var(--secondary-text-color); flex: none; }
   .u-kopf .u-zusatz { font-weight: 400; color: var(--secondary-text-color); }
+  .g-zahl { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; font-size: 12px; font-weight: 600; line-height: 1; letter-spacing: 0; flex: none; background: var(--accent-color, #ff9800); color: var(--text-accent-color, #fff); }
+      .g-zahl.grau { background: color-mix(in srgb, var(--secondary-text-color, #727272) 20%, transparent); color: var(--primary-text-color, #212121); }
+      .g-summe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 10px 0; font-size: 14px; } .g-gesamt { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; } .g-plus { color: var(--secondary-text-color); }
+      .g-chip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; cursor: pointer; color: var(--primary-text-color); background: color-mix(in srgb, var(--f, var(--primary-color)) 13%, var(--card-background-color, #fff)); border: 1px solid color-mix(in srgb, var(--f, var(--primary-color)) 40%, transparent); border-radius: 18px; padding: 5px 10px; }
+      .g-chip ha-icon { --mdc-icon-size: 18px; color: var(--f, var(--primary-color)); }
+      .g-bereich { background: color-mix(in srgb, var(--f, var(--primary-color)) 13%, var(--card-background-color, #fff)); border: 1px solid color-mix(in srgb, var(--f, var(--primary-color)) 40%, transparent); border-left: 6px solid var(--f, var(--primary-color)); border-radius: 12px; padding: 10px 12px; margin: 18px 0; }
+      .g-bereich > h3, .g-bereich > h4 { display: flex; align-items: center; gap: 8px; font-size: 16px; margin: 0 0 8px; } .g-bereich > h3 ha-icon, .g-bereich > h4 ha-icon { --mdc-icon-size: 21px; color: var(--f, var(--primary-color)); flex: none; }
+  .aufgabe.zaehlt { background: color-mix(in srgb, var(--accent-color, #ff9800) 16%, var(--card-background-color, #fff)); }
   .u-kopf .anz { background: var(--card-background-color, #fff); border-radius: 10px; padding: 0 7px; font-size: 11.5px; font-weight: 600; }
   .u-kopf .pfeil { margin-left: auto; transition: transform .15s; --mdc-icon-size: 18px; color: var(--secondary-text-color); }
   .u-kopf.heute { color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 13%, transparent); }
@@ -2752,6 +2760,7 @@ class FamilienaufgabenKarte extends HTMLElement {
 
   _hilfeListe() {
     return this._hilfe("liste", "So funktioniert's", [
+      "<b>Orange Zahlen (neu in 1.19):</b> Die Zahl links im Menü sind deine Aufgaben, die heute anstehen oder überfällig sind. Oben in der Karte steht dieselbe Zahl, dann an jeder Gruppe und jedem Tag, in dem solche Aufgaben stehen; die Aufgaben selbst sind orange hinterlegt. Die graue Zahl daneben sind alle Aufgaben der Gruppe. Ist eine Frist vorbei, der Termin aber später, steht die Aufgabe beim Termin – auch orange hinterlegt.",
       "<b>Neu</b>: Bezeichnung, Notiz (bis 5000 Zeichen), Kategorie, Tags, für wen (auch Externe wie „Oma“), Termin (Tag, auf Wunsch mit Uhrzeit) und Frist – als Datum oder „spätestens in X Tagen“. Auf Wunsch als Serie: täglich, alle X Tage, wöchentlich (auch bestimmte Wochentage), monatlich oder jährlich, nach Plan oder ab Erledigung.",
       "Aufgabe antippen zeigt die Details mit Übernehmen oder Abgeben, Termin planen, Starten, Erledigt und bei Serien „Termin überspringen“; dazu Bearbeiten, Löschen und den Verlauf.",
       "<b>Filter</b>: Personen (Meine, Von mir erstellt, Ohne Person oder einzelne), Kategorien und Tags, Sortieren, Gruppieren und „Erledigte zeigen“. Die Suche findet Bezeichnung, Notiz, Tags, Kategorie und Personen.",
@@ -2777,7 +2786,9 @@ class FamilienaufgabenKarte extends HTMLElement {
       if (a.geplant === heute || a.frist === heute) heuteN++;
     }
     const offen = z.neu + z.planung + z.arbeit;
-    const t = [`<span class="zahl"><b>${offen}</b> offen</span>`];
+    const dran = alle.filter((a) => this._zaehlt(a, heute)).length;
+    const t = dran ? [`<span class="zahl"><span class="g-zahl">${dran}</span> ${this._ich ? "für dich " : ""}heute oder überfällig</span>`] : [];
+    t.push(`<span class="zahl"><b>${offen}</b> offen</span>`);
     for (const s of STATUS.slice(0, 3)) if (z[s.id]) t.push(`<span class="zahl"><b>${z[s.id]}</b> ${s.name.toLowerCase()}</span>`);
     if (heuteN) t.push(`<span class="zahl"><b>${heuteN}</b> heute</span>`);
     if (ueber) t.push(`<span class="zahl rot"><b>${ueber}</b> überfällig</span>`);
@@ -3003,7 +3014,7 @@ class FamilienaufgabenKarte extends HTMLElement {
         const kopf = g.name
           ? `<div class="g-kopf" data-a="gruppe" data-w="${esc(g.key)}">
               ${g.person ? this._avatar(g.person, 20) : g.icon ? `<ha-icon class="g-icon" icon="${esc(g.icon)}"></ha-icon>` : `<span class="punkt"></span>`}
-              <span>${esc(g.name)}</span><span class="anz">${g.aufgaben.length}</span>
+              <span>${esc(g.name)}</span>${this._zahlen(g.aufgaben, heute)}
               <ha-icon class="pfeil" icon="mdi:chevron-down"></ha-icon></div>`
           : "";
         const inhalt = g.unter
@@ -3013,7 +3024,7 @@ class FamilienaufgabenKarte extends HTMLElement {
                   return `<div class="u-frei ${u.kl}"><ha-icon class="u-icon" icon="${u.icon}"></ha-icon><span class="u-name">${esc(u.name)}</span>${u.zusatz ? `<span class="u-zusatz">${esc(u.zusatz)}</span>` : ""}<span class="u-nichts">nichts geplant</span></div>`;
                 const uzu = this._zu.has(u.key) && !(this._fokusId && u.aufgaben.some((a) => a.id === this._fokusId));
                 return `<div class="gruppe unter ${uzu ? "zu" : ""}">
-                  <div class="u-kopf ${u.kl}" data-a="gruppe" data-w="${esc(u.key)}"><ha-icon class="u-icon" icon="${u.icon}"></ha-icon><span class="u-name">${esc(u.name)}</span>${u.zusatz ? `<span class="u-zusatz">${esc(u.zusatz)}</span>` : ""}<span class="anz">${u.aufgaben.length}</span><ha-icon class="pfeil" icon="mdi:chevron-down"></ha-icon></div>
+                  <div class="u-kopf ${u.kl}" data-a="gruppe" data-w="${esc(u.key)}"><ha-icon class="u-icon" icon="${u.icon}"></ha-icon><span class="u-name">${esc(u.name)}</span>${u.zusatz ? `<span class="u-zusatz">${esc(u.zusatz)}</span>` : ""}${this._zahlen(u.aufgaben, heute)}<ha-icon class="pfeil" icon="mdi:chevron-down"></ha-icon></div>
                   <div class="g-inhalt">${u.aufgaben.map((a) => eintrag(a, u.tag)).join("")}</div></div>`;
               })
               .join("")}</div>`
@@ -3048,6 +3059,20 @@ class FamilienaufgabenKarte extends HTMLElement {
     return c.join("");
   }
 
+  /* Zählt links im Menü mit (ab 1.19.0): offen, heute dran oder überfällig – und für mich, wenn ich eine Person bin
+     (wie Attribut „faellig“ der Sensoren, logik.py) */
+  _zaehlt(a, heute = heuteStr()) {
+    const ich = this._ich;
+    return a.status !== "erledigt" && (!ich || [...(a.fuer || []), ...(a.macher || [])].includes(ich))
+      && ((!!a.frist && a.frist <= heute) || a.geplant === heute);
+  }
+
+  // Orange: davon heute dran oder überfällig; grau: alle Aufgaben der Gruppe
+  _zahlen(aufgaben, heute) {
+    const n = aufgaben.filter((a) => this._zaehlt(a, heute)).length;
+    return `${n ? `<span class="g-zahl" title="${n} heute oder überfällig">${n}</span>` : ""}${n === aufgaben.length ? "" : `<span class="g-zahl grau" title="${aufgaben.length} insgesamt">${aufgaben.length}</span>`}`;
+  }
+
   _aufgabeHtml(a, heute, tag) {
     const s = STATUS_MAP[a.status] || STATUS[0];
     const kat = this._kat(a.kategorie);
@@ -3070,7 +3095,7 @@ class FamilienaufgabenKarte extends HTMLElement {
       ? `Erledigt ${esc(fmtZeitpunkt(a.erledigt_am, heute))}${a.verbund && a.verbund.von_name ? ` in ${esc(a.verbund.von_name)}` : a.erledigt_von ? ` von ${esc(this._pname(a.erledigt_von))}` : ""}`
       : `Erstellt ${esc(fmtZeitpunkt(a.erstellt, heute))}${a.erstellt_von ? ` von ${esc(this._pname(a.erstellt_von))}` : ""}`;
     return `
-      <div class="aufgabe s-${a.status} ${a.id === this._blinkId ? "blink" : ""}" data-id="${esc(a.id)}" style="--s:${s.farbe}">
+      <div class="aufgabe s-${a.status} ${a.id === this._blinkId ? "blink" : ""} ${this._zaehlt(a, heute) ? "zaehlt" : ""}" data-id="${esc(a.id)}" style="--s:${s.farbe}">
         <div class="a-kopf" data-a="auf" data-id="${esc(a.id)}">
           <div class="a-icon" style="background:${mitAlpha(farbe, 0.15)};color:${esc(farbe)}"><ha-icon icon="${esc(icon)}"></ha-icon></div>
           <div class="a-haupt">
@@ -3129,7 +3154,7 @@ class FamilienaufgabenKarte extends HTMLElement {
     const leute = mach.length ? mach : a.fuer || [];
     const leuteTitel = `${mach.length ? "Erledigt von" : "Vorgesehen für"}: ${this._pnamen(leute)}`;
     return `
-      <div class="aufgabe kompakt s-${a.status} ${a.id === this._blinkId ? "blink" : ""}" data-id="${esc(a.id)}" style="--s:${s.farbe}">
+      <div class="aufgabe kompakt s-${a.status} ${a.id === this._blinkId ? "blink" : ""} ${this._zaehlt(a, heute) ? "zaehlt" : ""}" data-id="${esc(a.id)}" style="--s:${s.farbe}">
         <div class="a-zeile" data-a="auf" data-id="${esc(a.id)}">
           <span class="z-icon" style="color:${esc(farbe)}" title="${esc(kat ? kat.name : "Ohne Kategorie")}"><ha-icon icon="${esc(icon)}"></ha-icon></span>
           <span class="z-titel" title="${esc(a.titel)}">${esc(a.titel)}</span>
