@@ -1,5 +1,37 @@
 # Hinweise für Claude
 
+## Überblick
+
+Domain `familienaufgaben`, Karte `custom:familienaufgaben-karte`, dazu ein Eintrag in der Seitenleiste
+(`familienaufgaben-panel`). Daten in `<config>/familienaufgaben/aufgaben.json`, tägliche Sicherung.
+
+- Aufgaben und Termine für mehrere Personen, Serien, Teilaufgaben, Fristen, Vorlagen, Papierkorb.
+- Erinnerungen und Meldungen an die Beteiligten, „Ich bin“ je Gerät/Benutzer.
+- Andere peBs-Karten legen Aufgaben über Sprunglink und Formular an.
+
+## Thema → Datei
+
+Zuerst hier nachsehen und nur die genannten Dateien öffnen. Pfade unter `custom_components/familienaufgaben/`; „Karte“ =
+`frontend/familienaufgaben-karte.js`. „Einstieg“ sind Klassen und Funktionen
+zum Suchen mit `grep`. Kommt eine Funktion dazu oder zieht sie um, Überblick und Tabelle mitpflegen.
+
+| Thema | Dateien | Einstieg |
+| --- | --- | --- |
+| Aufgabe anlegen, bearbeiten, erledigen | `logik.py`, `kern.py` | `_erstellen`, `_bearbeiten`, `_aktion_anwenden`, `async_aktion_intern` |
+| Serien und Folgetermine | `logik.py` | `_serie`, `_naechster`, `_folge_datum`, `_folge` |
+| Erinnerungen | `logik.py`, `kern.py` | `_er_faellig`, `_erinnerungsplan`, `_async_erinnerungen_pruefen` |
+| Meldungen an Personen (App und andere Wege) | `logik.py`, `kern.py` | `_meldungstext`, `_verteilen`, `_async_senden` |
+| Einstellungen | `logik.py`, Karte | `_einst_sauber` |
+| peBs-Verbund, Verweise auf andere Einträge | `logik.py` | `verbund_eintraege`, `verweise` |
+| Sensoren gesamt und je Person | `sensor.py` | `GesamtSensor`, `PersonenSensor` |
+| Dateien, Sicherung | `speicher.py` | `datei_schreiben`, `datei_sichern` |
+| Karte: Liste, Filter, Agenda-Gruppen | Karte | `_gruppen`, `_zeichneListe`, `_aufgabeHtml` |
+| Karte: Formular | Karte | `_formOeffnen`, `_formHtml` |
+| Karte: Sprunglink aus anderen Karten | Karte | `_linkPruefen` |
+| Seitenleiste | `__init__.py`, Karte | `_frontend_anmelden`, `FamilienaufgabenPanel` |
+
+Karte: Abschnitte stehen als Kommentar im Code (`grep -n -- "// ---"`), z. B. „Erinnerungen“, „Termin planen“, „Wer bin ich“, „Einstellungen“.
+
 ## Versionsnummern und Releases
 
 - Jede Änderung an `custom_components/` bekommt eine neue Versionsnummer `x.y.z`: Fehlerbehebung → z, neue Funktion → y, große Umstellung → x.
