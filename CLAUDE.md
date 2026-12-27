@@ -72,6 +72,10 @@ Karte: Abschnitte stehen als Kommentar im Code (`grep -n -- "// ---"`), z. B. �
   `_verbund_melden` an `pebs_assistent.verbund_status`; selbst geändert löscht den Vermerk `verbund`. Nach jeder Änderung
   Ereignis `pebs_verbund_geaendert`. Karte: gemeinsamer Baustein `PebsVerbund` (gleich in allen peBs-Karten, nach
   „Markieren und kopieren“) unter Aufgaben mit Verweis (`.a-verbund`), Fuß „Erledigt … in <von_name>“.
+- Behoben in 1.19.1: In 1.18.0 bis 1.19.0 fehlte `DOMAIN` im Import von `kern.py`. Jede Änderung wurde gespeichert und
+  angezeigt, danach meldete der Dienst aber `NameError`; das Ereignis `pebs_verbund_geaendert` fiel aus, und
+  `_verbund_melden` scheiterte still (nur im Debug-Log). Vor einem Release deshalb nach Namen suchen, die gelesen, aber
+  weder importiert noch definiert werden (z. B. mit `pyflakes custom_components/familienaufgaben`).
 
 ## Zahlen vom Menü bis zum Eintrag (ab 1.19.0, Regel für alle peBs-Karten)
 

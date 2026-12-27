@@ -31,6 +31,7 @@ from . import logik as L
 from . import speicher
 from .const import (
     DATEINAME,
+    DOMAIN,
     EREIGNIS_KNOPF,
     ORDNER,
     SIGNAL_AKTUALISIERT,
