@@ -141,3 +141,11 @@ Karte: Abschnitte stehen als Kommentar im Code (`grep -n -- "// ---"`), z. B. �
   das Format dieses Speichers im Baustein, hier mitziehen.
 - Hinweis zu den Nummern: 1.14.0 wurde am 8.12.2026 gleichzeitig von zwei Chats vergeben; der Abgleich kam deshalb als
   1.15.0. Vor dem Push immer `git fetch` und die Nummer über die letzte auf GitHub setzen.
+
+## Dienst `speichern`: die ID gehört ins Objekt (Stolperstein, 27.12.2026)
+
+- Mit `aufgabe` (Objekt) liest `_dienst_speichern` (`kern.py`) nur dieses Objekt. Eine `id` daneben wird übergangen, und
+  es entsteht eine neue Aufgabe – so am 27.12.2026 passiert (die Dublette kam in den Papierkorb). Zum Ändern die `id`
+  ins Objekt schreiben (`aufgabe.id`) oder die Felder einzeln mit `id` schicken; dann ändert sich nur, was mitkommt
+  (z. B. `{"id": "…", "notiz": "…"}`).
+- Bei Gelegenheit: eine `id` neben dem Objekt mit übernehmen oder es in `services.yaml` beschreiben.
