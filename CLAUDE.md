@@ -23,6 +23,7 @@ zum Suchen mit `grep`. Kommt eine Funktion dazu oder zieht sie um, Überblick un
 | Meldungen an Personen (App und andere Wege) | `logik.py`, `kern.py` | `_meldungstext`, `_verteilen`, `_async_senden` |
 | Einstellungen | `logik.py`, Karte | `_einst_sauber` |
 | peBs-Verbund, Verweise auf andere Einträge | `logik.py` | `verbund_eintraege`, `verweise` |
+| Aufgaben aus anderen Karten („Als Aufgabe“), Dienst `verweise`, Abgleich | Karte, `kern.py`, `logik.py` | `neueAufgabe`, `_vorlageAnwenden`, `__faWeitergebenBruecke`, `_dienst_verweise` |
 | Sensoren gesamt und je Person | `sensor.py` | `GesamtSensor`, `PersonenSensor` |
 | Dateien, Sicherung | `speicher.py` | `datei_schreiben`, `datei_sichern` |
 | Karte: Liste, Filter, Agenda-Gruppen | Karte | `_gruppen`, `_zeichneListe`, `_aufgabeHtml` |
@@ -99,3 +100,24 @@ Karte: Abschnitte stehen als Kommentar im Code (`grep -n -- "// ---"`), z. B. �
   `_dubletteFrageHtml` (dort in der CLAUDE.md: „Dubletten ab“).
 - Diese Regel ist hier nur festgehalten. Was es in dieser Integration schon gegen Doppeltes gibt, steht oben; bei der
   nächsten passenden Änderung angleichen. Verlangt eine Regel oben ausdrücklich ein OK vor dem Löschen, vorher fragen.
+
+## Aufgaben aus anderen Karten, Verweise (ab 1.13.0) und Abgleich (ab 1.15.0)
+
+- Wunsch des Nutzers (8.12.2026): „Als Aufgabe angelegt: …“ soll in den anderen peBs-Karten auf jedem Gerät stehen,
+  nicht nur auf dem, mit dem die Aufgabe angelegt wurde.
+- Andere Karten öffnen das Formular über `customElements.get("familienaufgaben-karte").neueAufgabe(hass, vorlage)`
+  (Baustein „Weitergeben“, Knopf „Als Aufgabe“). Vorlage (`_vorlageAnwenden`): titel, notiz, tags, kategorie, fuer,
+  quelle, dazu `frist` bzw. `geplant` (JJJJ-MM-TT, nur ab heute; `zeit` HH:MM) und `verweis` (fester Schlüssel des
+  Eintrags dort, Muster `logik._VERWEIS`). `verweis` wird nur beim Anlegen gespeichert (`_erstellen`), `_bearbeiten`
+  lässt ihn stehen. Ohne geladene Karte nimmt der Baustein den Dienst `speichern` (`aufgabe` mit denselben Feldern).
+- Dienst `verweise` (nur mit Antwort, `VERBUND_ANTWORT`): `verweise` = { Verweis: { id, titel, status, link } }
+  (`logik.verweise`: offene vor erledigten, sonst die neueste; optional nur gesuchte); `melden` = { Verweis: Aufgaben-ID }
+  trägt fehlende Verweise nach (nur, wenn die Aufgabe noch keinen hat); `unbekannt` nennt Verweise, deren Aufgabe es
+  nicht (mehr) gibt. Nutzer: der Baustein „Weitergeben“ (`verweiseLaden`) und der peBs-Verbund im Assistenten.
+- Abgleich (ab 1.15.0, am Ende der Karte, `window.__faWeitergebenBruecke`): Die Datei ist auf allen Dashboards geladen.
+  Beim Laden der Seite und alle 5 Minuten meldet sie den Speicher `pebs-weitergeben-aufgaben` des Geräts (Einträge ohne
+  `server`/`gemeldet`) und schreibt die Liste zurück (`server: true`, erledigte „… (erledigt)“, gelöschte heraus). So
+  zeigen auch Karten mit älterem Baustein den Hinweis auf jedem Gerät (nach dem nächsten Laden der Seite). Ändert sich
+  das Format dieses Speichers im Baustein, hier mitziehen.
+- Hinweis zu den Nummern: 1.14.0 wurde am 8.12.2026 gleichzeitig von zwei Chats vergeben; der Abgleich kam deshalb als
+  1.15.0. Vor dem Push immer `git fetch` und die Nummer über die letzte auf GitHub setzen.
