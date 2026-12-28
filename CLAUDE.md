@@ -79,6 +79,9 @@ Karte: Abschnitte stehen als Kommentar im Code (`grep -n -- "// ---"`), z. B. �
 - Technik: Das ✕ ist ein Hintergrundbild im Feld (kein zusätzliches Element, das Layout bleibt); der Tipp in seinen
   Bereich wird in der Capture-Phase der Wurzel abgefangen (`pointerdown`, `mousedown`, `click`). Felder ohne Platzhalter
   bekommen `placeholder=" "`, damit `:placeholder-shown` „leer“ erkennt.
+- Seit 28.12.2026 (Version 1.19.2): Kommt kein `pointerdown` an, prüft `mousedown` den Tipp – am Handy schluckt der
+  Griff zum Vergrößern niedriger Textfelder (unten rechts, für Finger rund 30 px groß) sonst die Berührung, nur
+  `mousedown` und `click` kommen an. Das betraf vor allem niedrige Textfelder (etwa 2 Zeilen ohne `min-height`).
 - Ohne ✕ bleiben Datum und Uhrzeit, Haken, Schieber und Dateiauswahl, schreibgeschützte Felder und Felder mit
   `data-pebs-x="aus"` – für Felder mit eigenem Knopf zum Leeren (hier keins).
 - Erklärt zugeklappt unter „Wichtig zu wissen“ (Punkt „✕ zum Leeren“) und unter „So funktioniert's“ der Liste (`_hilfeListe`, Punkt „Suche leeren“).
