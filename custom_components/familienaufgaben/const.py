@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "familienaufgaben"
 NAME = "Familienaufgaben"
-VERSION = "1.20.0"
+VERSION = "1.20.1"
 
 # Daten: <config>/familienaufgaben/aufgaben.json (wie in der früheren Pyscript-Fassung)
 ORDNER = "familienaufgaben"
@@ -46,7 +46,7 @@ DIENSTE = (
     "verbund_status",
 )
 
-# peBs-Verbund (ab 1.18.0): Zentrale im peBs Assistenten (docs/verbund.md im Repo peBs-Assistent) – Aufgaben aus
+# peBs-Verbund (ab 1.18.0): Zentrale im peBs Assistenten (docs/verbund.md im Repo peBs-ha-assistent) – Aufgaben aus
 # „Als Aufgabe“ anderer peBs-Karten (Verweis) werden mit ihrem Eintrag erledigt und umgekehrt
 VERBUND_NAME = "peBs Familienaufgaben"
 VERBUND_KARTE = "custom:familienaufgaben-karte"

@@ -5,11 +5,11 @@
   "codeowners": ["@bryce2071"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "panel_custom"],
-  "documentation": "https://github.com/bryce2071/peBs-ha_familytasks",
+  "documentation": "https://github.com/bryce2071/peBs-ha-familienaufgaben",
   "integration_type": "service",
   "iot_class": "calculated",
-  "issue_tracker": "https://github.com/bryce2071/peBs-ha_familytasks/issues",
+  "issue_tracker": "https://github.com/bryce2071/peBs-ha-familienaufgaben/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "1.20.0"
+  "version": "1.20.1"
 }

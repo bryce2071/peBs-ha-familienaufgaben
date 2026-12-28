@@ -7,7 +7,7 @@
  * Für andere Karten: customElements.get("familienaufgaben-karte").neueAufgabe(hass, vorlage) öffnet das Formular
  * „Neue Aufgabe“ vorausgefüllt über der aktuellen Seite (siehe dort).
  */
-const FA_VERSION = "1.20.0";
+const FA_VERSION = "1.20.1";
 
 /* Untergruppen, die einzeln im Menü mitzählen können (ab 1.20.0): Schlüssel wie in KARTEN von „peBs Menü-Zahlen“ */
 const FA_MENUE_GRUPPEN = [["offen", "offen"], ["neu", "neu"], ["planung", "in planung"], ["arbeit", "in bearbeitung"], ["heute", "heute"], ["ueberfaellig", "überfällig"], ["verpasst", "verpasst"]];
@@ -2217,7 +2217,7 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
 // Domain der Integration, id = Kennung des Eintrags dort, schluessel = Schlüssel aus „Weitergeben“
 // (PebsWeitergeben.schluessel, daran hängen Claude-Fragen und Aufgaben), bezuege = Liste „art:wert“ (buchung:…,
 // vertrag:…, bestellnr:…, vertragsnr:…, paperless:…, mail:…; Beschreibung in docs/verbund.md im Repo
-// peBs-Assistent). Die Kurzzeilen aller gezeigten Einträge holt der Baustein gesammelt mit einem Aufruf kurz nach
+// peBs-ha-assistent). Die Kurzzeilen aller gezeigten Einträge holt der Baustein gesammelt mit einem Aufruf kurz nach
 // dem Zeichnen (gemerkt PebsVerbund.MERKEN_MS), das Aufgeklappte beim Antippen. Er zeichnet nur seine eigene Zeile
 // neu – die Karte muss dafür nichts tun. Klicks fängt er an this.shadowRoot ab (Erfassungsphase).
 class PebsVerbund {
