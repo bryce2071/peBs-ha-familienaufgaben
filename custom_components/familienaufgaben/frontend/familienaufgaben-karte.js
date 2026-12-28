@@ -7,7 +7,12 @@
  * Für andere Karten: customElements.get("familienaufgaben-karte").neueAufgabe(hass, vorlage) öffnet das Formular
  * „Neue Aufgabe“ vorausgefüllt über der aktuellen Seite (siehe dort).
  */
-const FA_VERSION = "1.19.3";
+const FA_VERSION = "1.20.0";
+
+/* Untergruppen, die einzeln im Menü mitzählen können (ab 1.20.0): Schlüssel wie in KARTEN von „peBs Menü-Zahlen“ */
+const FA_MENUE_GRUPPEN = [["offen", "offen"], ["neu", "neu"], ["planung", "in planung"], ["arbeit", "in bearbeitung"], ["heute", "heute"], ["ueberfaellig", "überfällig"], ["verpasst", "verpasst"]];
+// Eingeschaltet – bis „peBs Menü-Zahlen“ die Auswahl meldet (menueWahl), der Standard
+let faMenueWahl = new Set(["heute", "ueberfaellig"]);
 
 const STATUS = [
   { id: "neu", name: "Neu", icon: "mdi:inbox-arrow-down", farbe: "#2b8be6" },
@@ -438,6 +443,7 @@ const CSS_KARTE = `
   .zahl b { color: var(--primary-text-color); font-weight: 600; }
   .zahl.rot { background: color-mix(in srgb, var(--error-color, #db4437) 15%, transparent); color: var(--error-color, #db4437); }
   .zahl.rot b { color: inherit; }
+  .zahl.mit { box-shadow: inset 0 0 0 1.5px var(--accent-color, #ff9800); }
   .werkzeug { padding: 6px 12px 4px; display: flex; flex-direction: column; gap: 8px; }
   .hilfen { padding: 4px 12px 0; display: flex; flex-direction: column; gap: 6px; }
   details.pebs-hilfe { border: 1px dashed var(--divider-color); border-radius: 10px; padding: 6px 10px; }
@@ -2781,7 +2787,8 @@ class FamilienaufgabenKarte extends HTMLElement {
 
   _hilfeListe() {
     return this._hilfe("liste", "So funktioniert's", [
-      "<b>Orange Zahlen (neu in 1.19):</b> Die Zahl links im Menü sind deine Aufgaben, die heute anstehen oder überfällig sind. Oben in der Karte steht dieselbe Zahl, dann an jeder Gruppe und jedem Tag, in dem solche Aufgaben stehen; die Aufgaben selbst sind orange hinterlegt. Die graue Zahl daneben sind alle Aufgaben der Gruppe. Ist eine Frist vorbei, der Termin aber später, steht die Aufgabe beim Termin – auch orange hinterlegt.",
+      "<b>Orange Zahlen:</b> Die Zahl links im Menü sind deine Aufgaben aus den eingeschalteten Untergruppen – ohne Änderung die, die heute anstehen oder überfällig sind. Oben in der Karte steht dieselbe Zahl, dann an jeder Gruppe und jedem Tag, in dem solche Aufgaben stehen; die Aufgaben selbst sind orange hinterlegt. Die graue Zahl daneben sind alle Aufgaben der Gruppe.",
+      "<b>Untergruppen einzeln mitzählen (neu in 1.20):</b> Im Balken über der Karte hat unter „Alle“ jede Untergruppe einen Schalter: Offen (alle), Neu, In Planung, In Bearbeitung, Heute, Überfällig (Frist vorbei) und Verpasst (geplanter Tag vorbei). Was eingeschaltet ist, ist oben in der Karte orange umrandet. Jede Aufgabe zählt nur einmal, auch wenn sie zu mehreren gehört: Eine Aufgabe in Planung für heute zählt mit „In Planung“ und „Heute“ zusammen als eine. Gezählt werden deine Aufgaben, die Anzahlen oben in der Karte sind die der ganzen Familie. Die Auswahl gilt für dich auf allen Geräten.",
       "<b>Neu</b>: Bezeichnung, Notiz (bis 5000 Zeichen), Kategorie, Tags, für wen (auch Externe wie „Oma“), Termin (Tag, auf Wunsch mit Uhrzeit) und Frist – als Datum oder „spätestens in X Tagen“. Auf Wunsch als Serie: täglich, alle X Tage, wöchentlich (auch bestimmte Wochentage), monatlich oder jährlich, nach Plan oder ab Erledigung.",
       "Aufgabe antippen zeigt die Details mit Übernehmen oder Abgeben, Termin planen, Starten, Erledigt und bei Serien „Termin überspringen“; dazu Bearbeiten, Löschen und den Verlauf.",
       "<b>Filter</b>: Personen (Meine, Von mir erstellt, Ohne Person oder einzelne), Kategorien und Tags, Sortieren, Gruppieren und „Erledigte zeigen“. Die Suche findet Bezeichnung, Notiz, Tags, Kategorie und Personen.",
@@ -2797,22 +2804,18 @@ class FamilienaufgabenKarte extends HTMLElement {
   _zeichneZahlen() {
     const heute = heuteStr();
     const alle = this._aufgaben();
-    const z = { neu: 0, planung: 0, arbeit: 0 };
-    let ueber = 0;
-    let heuteN = 0;
-    for (const a of alle) {
-      if (a.status === "erledigt") continue;
-      z[a.status] = (z[a.status] || 0) + 1;
-      if (a.frist && a.frist < heute) ueber++;
-      if (a.geplant === heute || a.frist === heute) heuteN++;
-    }
-    const offen = z.neu + z.planung + z.arbeit;
+    const n = {};
+    for (const a of alle) for (const m of this._merkmale(a, heute)) n[m] = (n[m] || 0) + 1;
     const dran = alle.filter((a) => this._zaehlt(a, heute)).length;
-    const t = dran ? [`<span class="zahl"><span class="g-zahl">${dran}</span> ${this._ich ? "für dich " : ""}heute oder überfällig</span>`] : [];
-    t.push(`<span class="zahl"><b>${offen}</b> offen</span>`);
-    for (const s of STATUS.slice(0, 3)) if (z[s.id]) t.push(`<span class="zahl"><b>${z[s.id]}</b> ${s.name.toLowerCase()}</span>`);
-    if (heuteN) t.push(`<span class="zahl"><b>${heuteN}</b> heute</span>`);
-    if (ueber) t.push(`<span class="zahl rot"><b>${ueber}</b> überfällig</span>`);
+    const wahl = faMenueWahl;
+    const nurStandard = wahl.size === 2 && wahl.has("heute") && wahl.has("ueberfaellig");
+    const t = dran ? [`<span class="zahl"><span class="g-zahl">${dran}</span> ${this._ich ? "für dich " : ""}${nurStandard ? "heute oder überfällig" : "im Menü gezählt"}</span>`] : [];
+    // Orange umrandet: Diese Untergruppe zählt im Menü mit (Schalter im Balken über der Karte, ab 1.20.0)
+    for (const [k, name] of FA_MENUE_GRUPPEN) {
+      if (!n[k] && k !== "offen") continue;
+      const an = wahl.has(k);
+      t.push(`<span class="zahl${k === "ueberfaellig" ? " rot" : ""}${an ? " mit" : ""}" title="${an ? "Zählt im Menü mit" : "Zählt nicht im Menü mit"}"><b>${n[k] || 0}</b> ${name}</span>`);
+    }
     this.shadowRoot.querySelector(".zahlen").innerHTML = this._daten ? t.join("") : "";
   }
 
@@ -3080,18 +3083,36 @@ class FamilienaufgabenKarte extends HTMLElement {
     return c.join("");
   }
 
-  /* Zählt links im Menü mit (ab 1.19.0): offen, heute dran oder überfällig – und für mich, wenn ich eine Person bin
-     (wie Attribut „faellig“ der Sensoren, logik.py) */
-  _zaehlt(a, heute = heuteStr()) {
-    const ich = this._ich;
-    return a.status !== "erledigt" && (!ich || [...(a.fuer || []), ...(a.macher || [])].includes(ich))
-      && ((!!a.frist && a.frist <= heute) || a.geplant === heute);
+  /* Untergruppen, zu denen eine offene Aufgabe gehört (wie _menue_merkmale in logik.py) */
+  _merkmale(a, heute) {
+    if (a.status === "erledigt") return [];
+    const m = ["offen", a.status || "neu"];
+    if (a.geplant === heute || a.frist === heute) m.push("heute");
+    if (a.frist && a.frist < heute) m.push("ueberfaellig");
+    if (a.geplant && a.geplant < heute) m.push("verpasst");
+    return m;
   }
 
-  // Orange: davon heute dran oder überfällig; grau: alle Aufgaben der Gruppe
+  /* Zählt links im Menü mit: gehört zu einer eingeschalteten Untergruppe (ab 1.20.0) – und ist für mich, wenn ich eine
+     Person bin (wie Attribut „zaehlung_menue“ der Sensoren) */
+  _zaehlt(a, heute = heuteStr()) {
+    const ich = this._ich;
+    return (!ich || [...(a.fuer || []), ...(a.macher || [])].includes(ich)) && this._merkmale(a, heute).some((m) => faMenueWahl.has(m));
+  }
+
+  /* Ruft „peBs Menü-Zahlen“ (ab 2.7.0) auf: Schlüssel der eingeschalteten Untergruppen */
+  menueWahl(liste) {
+    const neu = [...liste].sort().join();
+    if (neu !== [...faMenueWahl].sort().join()) faMenueWahl = new Set(liste);
+    if (this._menueStand === neu) return;
+    this._menueStand = neu;
+    this._zeichnen();
+  }
+
+  // Orange: davon zählen im Menü mit; grau: alle Aufgaben der Gruppe
   _zahlen(aufgaben, heute) {
     const n = aufgaben.filter((a) => this._zaehlt(a, heute)).length;
-    return `${n ? `<span class="g-zahl" title="${n} heute oder überfällig">${n}</span>` : ""}${n === aufgaben.length ? "" : `<span class="g-zahl grau" title="${aufgaben.length} insgesamt">${aufgaben.length}</span>`}`;
+    return `${n ? `<span class="g-zahl" title="${n} im Menü gezählt">${n}</span>` : ""}${n === aufgaben.length ? "" : `<span class="g-zahl grau" title="${aufgaben.length} insgesamt">${aufgaben.length}</span>`}`;
   }
 
   _aufgabeHtml(a, heute, tag) {

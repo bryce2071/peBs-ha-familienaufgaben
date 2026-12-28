@@ -93,7 +93,7 @@ class GesamtSensor(_Basis):
 
     _attr_icon = "mdi:clipboard-check-multiple-outline"
     _attr_name = None  # Hauptsensor des Geräts „Familienaufgaben“ → heißt wie das Gerät
-    _unrecorded_attributes = frozenset({"naechste", "stand", "version", "link"})
+    _unrecorded_attributes = frozenset({"naechste", "stand", "version", "link", "zaehlung_menue"})
 
     def __init__(self, kern: FamilienaufgabenKern, entry: ConfigEntry) -> None:
         super().__init__(kern, entry)
@@ -117,6 +117,8 @@ class GesamtSensor(_Basis):
             "ueberfaellig": k.get("ueberfaellig", 0),
             "heute": k.get("heute", 0),
             "faellig": k.get("faellig", 0),
+            # Merkmale → Anzahl, jede Aufgabe einmal (für „peBs Menü-Zahlen“, ab 1.20.0)
+            "zaehlung_menue": k.get("menue", {}),
             "naechste": k.get("naechste", []),
             "stand": k.get("stand"),
             # Seite mit der Karte (Option „Link“) – andere Karten bauen daraus „…?aufgabe=<id>“
@@ -128,7 +130,7 @@ class PersonenSensor(_Basis):
     """Offene Aufgaben einer Person (vorgesehen oder eingeteilt)."""
 
     _attr_icon = "mdi:account-check-outline"
-    _unrecorded_attributes = frozenset({"aufgaben"})
+    _unrecorded_attributes = frozenset({"aufgaben", "zaehlung_menue"})
 
     def __init__(self, kern: FamilienaufgabenKern, entry: ConfigEntry, person: str, kennung: str) -> None:
         super().__init__(kern, entry)
@@ -166,5 +168,6 @@ class PersonenSensor(_Basis):
             "ueberfaellig": w.get("ueberfaellig", 0),
             "heute": w.get("heute", 0),
             "faellig": w.get("faellig", 0),
+            "zaehlung_menue": w.get("menue", {}),
             "aufgaben": w.get("aufgaben", []),
         }

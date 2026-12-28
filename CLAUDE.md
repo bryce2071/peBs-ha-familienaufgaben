@@ -24,6 +24,7 @@ zum Suchen mit `grep`. Kommt eine Funktion dazu oder zieht sie um, Überblick un
 | Einstellungen | `logik.py`, Karte | `_einst_sauber` |
 | peBs-Verbund, Verweise auf andere Einträge | `logik.py` | `verbund_eintraege`, `verweise` |
 | Aufgaben aus anderen Karten („Als Aufgabe“), Dienst `verweise`, Abgleich | Karte, `kern.py`, `logik.py` | `neueAufgabe`, `_vorlageAnwenden`, `__faWeitergebenBruecke`, `_dienst_verweise` |
+| Orange Zahlen, Untergruppen im Menü | Karte, `logik.py`, `sensor.py` | `FA_MENUE_GRUPPEN`, `_merkmale`, `menueWahl`, `_menue_merkmale` |
 | Sensoren gesamt und je Person | `sensor.py` | `GesamtSensor`, `PersonenSensor` |
 | Dateien, Sicherung | `speicher.py` | `datei_schreiben`, `datei_sichern` |
 | Karte: Liste, Filter, Agenda-Gruppen | Karte | `_gruppen`, `_zeichneListe`, `_aufgabeHtml` |
@@ -108,8 +109,14 @@ Karte: Abschnitte stehen als Kommentar im Code (`grep -n -- "// ---"`), z. B. �
   Ebene ergibt die Summe die Zahl darüber. Keine Zahl neben der Kartenüberschrift. Orange (`.g-zahl`) zählt im Menü mit,
   `.g-zahl.grau` ist nur eine Anzahl. Die Zahl links, am Tab und die Farben setzt „peBs Menü-Zahlen“
   (`www/peBs-menue-zahlen/peBs-menue-zahlen.js` in Home Assistant, Liste PUNKTE) – ändert sich hier, was zählt, dort mitziehen.
-- Hier: `_zaehlt`/`_zahlen` in der Karte, Attribut `faellig` der Sensoren (`logik.py`: jede Aufgabe einmal, auch wenn sie
-  überfällig ist und heute ansteht). Beides gleich halten.
+- Ab 1.20.0 (Wunsch vom 28.12.2026) zählt jede Untergruppe einzeln: `offen`, `neu`, `planung`, `arbeit`, `heute`,
+  `ueberfaellig` (Frist vorbei), `verpasst` (geplanter Tag vorbei); Standard an: `heute` und `ueberfaellig`. Schalter und
+  Auswahl liegen in „peBs Menü-Zahlen“ (ab 2.7.0, dort KARTEN, Feld `zellen`), das der Karte die Auswahl mit
+  `menueWahl([...])` meldet (`faMenueWahl`; ohne die Datei gilt der Standard).
+- Jede Aufgabe zählt nur einmal: Attribut `zaehlung_menue` der Sensoren (`logik._menue_merkmale`) gibt je Kombination die
+  Anzahl, z. B. `{"planung": 24, "planung+heute": 3}`. In der Karte `_merkmale`/`_zaehlt`/`_zahlen` – beides gleich halten.
+  Gezählt werden die Aufgaben der angemeldeten Person; die Anzahlen oben in der Karte sind die der ganzen Familie.
+  Das ältere Attribut `faellig` (heute oder überfällig) bleibt.
 
 ## Dubletten (Regel für alle peBs-Integrationen, festgelegt am 27.12.2026)
 
