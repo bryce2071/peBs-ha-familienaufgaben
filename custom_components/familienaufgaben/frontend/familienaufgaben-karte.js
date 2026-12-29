@@ -7,7 +7,7 @@
  * Für andere Karten: customElements.get("familienaufgaben-karte").neueAufgabe(hass, vorlage) öffnet das Formular
  * „Neue Aufgabe“ vorausgefüllt über der aktuellen Seite (siehe dort).
  */
-const FA_VERSION = "1.20.1";
+const FA_VERSION = "1.21.0";
 
 /* Untergruppen, die einzeln im Menü mitzählen können (ab 1.20.0): Schlüssel wie in KARTEN von „peBs Menü-Zahlen“ */
 const FA_MENUE_GRUPPEN = [["offen", "offen"], ["neu", "neu"], ["planung", "in planung"], ["arbeit", "in bearbeitung"], ["heute", "heute"], ["ueberfaellig", "überfällig"], ["verpasst", "verpasst"]];
@@ -2792,6 +2792,7 @@ class FamilienaufgabenKarte extends HTMLElement {
       "<b>Neu</b>: Bezeichnung, Notiz (bis 5000 Zeichen), Kategorie, Tags, für wen (auch Externe wie „Oma“), Termin (Tag, auf Wunsch mit Uhrzeit) und Frist – als Datum oder „spätestens in X Tagen“. Auf Wunsch als Serie: täglich, alle X Tage, wöchentlich (auch bestimmte Wochentage), monatlich oder jährlich, nach Plan oder ab Erledigung.",
       "Aufgabe antippen zeigt die Details mit Übernehmen oder Abgeben, Termin planen, Starten, Erledigt und bei Serien „Termin überspringen“; dazu Bearbeiten, Löschen und den Verlauf.",
       "<b>Filter</b>: Personen (Meine, Von mir erstellt, Ohne Person oder einzelne), Kategorien und Tags, Sortieren, Gruppieren und „Erledigte zeigen“. Die Suche findet Bezeichnung, Notiz, Tags, Kategorie und Personen.",
+      "<b>Termine suchen (neu in 1.21):</b> Die Suche hier findet Aufgaben. Kalendertermine der nächsten 2 Jahre (auf Wunsch auch vergangene) sucht die eigene Leiste „Termine suchen …“ über dem Familienkalender; mit „Auch Aufgaben“ durchsucht sie beides auf einmal.",
       "<b>Suche leeren</b>: Das ✕ rechts im Suchfeld leert die Suche, ohne dass die Tastatur aufgeht. Im Fenster „Neue Aufgabe“ haben Bezeichnung, Notiz und die anderen Textfelder ein ✕, solange du darin schreibst.",
       "Detailliert oder kompakt, Gruppen und Details auf- oder zuklappen. Status-Gruppen lassen sich nach Termin unterteilen: die nächsten 14 Tage Tag für Tag, danach nach Monat. Die Standardansicht stellst du in den Einstellungen ein – für alle Geräte oder nur dieses.",
       "<b>Benachrichtigen</b> je Aufgabe: beliebig viele Personen bekommen Bescheid, wenn sie erledigt oder begonnen wird, Termin oder Frist sich ändern, jemand sie übernimmt oder abgibt, Details sich ändern oder sie gelöscht wird.",
@@ -4832,6 +4833,479 @@ if (!customElements.get("familienaufgaben-karte")) {
     preview: false,
   });
   console.info(`%c FAMILIENAUFGABEN %c ${FA_VERSION} `, "background:#2b8be6;color:#fff;border-radius:3px 0 0 3px", "background:#555;color:#fff;border-radius:0 3px 3px 0");
+}
+
+// ------------------------------------------------------------------ Terminsuche (ab 1.21.0)
+// custom:familienkalender-suche – Suchleiste über einer Kalenderkarte (z. B. calendar-card-pro, Feld „karte“). Gesucht wird
+// nicht in der angezeigten Agenda, sondern direkt in den Kalendern von Home Assistant: heute bis in SUCHE_JAHRE_VOR Jahren,
+// auf Wunsch auch SUCHE_JAHRE_ZURUECK Jahre zurück und in den Familienaufgaben. Kalender, Farben, Personen und
+// allowlist/blocklist kommen aus „entities“ der inneren Karte – es gibt also nur eine Stelle, an der sie gepflegt werden.
+const SUCHE_JAHRE_VOR = 2;
+const SUCHE_JAHRE_ZURUECK = 5;
+const SUCHE_SEITE = 30; // so viele Treffer je Gruppe, danach „Weitere zeigen“
+const SUCHE_HALTBAR = 5 * 60 * 1000; // danach beim nächsten Suchen neu holen
+const SUCHE_UI_KEY = "familienkalender-suche-v1";
+
+const falten = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss");
+// Beschreibung als reiner Text: ohne HTML und ohne den Datenblock „Linked Contact{…}“ mancher Kalender-Apps
+function terminText(s) {
+  return String(s || "")
+    .replace(/Linked Contact\s*\{[\s\S]*$/, "")
+    .replace(/<br\s*\/?>|<\/(p|li|div)>/gi, "\n")
+    .replace(/<[a-z/!][^>]*>/gi, "")
+    .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+function kalenderZeilen(config) {
+  const liste = config.entities || (config.karte && config.karte.entities) || [];
+  const muster = (m) => {
+    if (!m) return null;
+    try {
+      return new RegExp(m, "i");
+    } catch (e) {
+      return null;
+    }
+  };
+  return liste
+    .map((z) => (typeof z === "string" ? { entity: z } : z))
+    .filter((z) => z && String(z.entity || "").startsWith("calendar."))
+    .map((z) => ({
+      entity: z.entity,
+      farbe: z.accent_color || "var(--primary-color)",
+      label: (Array.isArray(z.label) ? z.label : [z.label]).filter((l) => typeof l === "string" && l),
+      nur: muster(z.allowlist),
+      ohne: muster(z.blocklist),
+    }));
+}
+// Antworten der Kalender → eine Liste: Zeile der Kalenderkarte zuordnen, Doppelte (gleicher Titel und Zeitraum) nur einmal
+function termineZusammen(zeilen, antworten) {
+  const gesehen = new Set();
+  const aus = [];
+  for (const z of zeilen) {
+    for (const e of antworten[z.entity] || []) {
+      const titel = String(e.summary || "").trim();
+      if ((z.nur && !z.nur.test(titel)) || (z.ohne && z.ohne.test(titel))) continue;
+      const von = e.start && (e.start.dateTime || e.start.date || e.start);
+      const bis = e.end && (e.end.dateTime || e.end.date || e.end);
+      if (typeof von !== "string") continue;
+      const ganz = von.length === 10;
+      const start = ganz ? parseDat(von) : new Date(von);
+      const ende = typeof bis === "string" ? (ganz ? parseDat(bis) : new Date(bis)) : start;
+      const key = `${falten(titel)}|${+start}|${+ende}`;
+      if (gesehen.has(key)) continue;
+      gesehen.add(key);
+      const text = terminText(e.description);
+      const uid = String(e.uid || "").replace(/_R\d{8}(T\d{6}Z?)?(?=@|$)/, "");
+      const serie = !!(e.rrule || e.recurrence_id);
+      aus.push({ titel: titel || "(ohne Titel)", start, ende, ganz, ort: String(e.location || "").trim(), text, zeile: z, serie, reihe: serie && uid ? `${uid}|${falten(titel)}` : key });
+    }
+  }
+  return aus;
+}
+// Suchwort wie „15.3.“ oder „15.03.2027“ trifft den Tag, alles andere Titel, Ort, Beschreibung, Kalender und Person
+function terminPasst(t, woerter) {
+  return woerter.every((w) => {
+    const d = /^(\d{1,2})\.(\d{1,2})\.?(\d{4})?$/.exec(w);
+    if (!d) return t.heu.includes(w);
+    const tag = new Date(t.start.getFullYear(), t.start.getMonth(), t.start.getDate());
+    const letzter = new Date(Math.max(+t.start, +t.ende - 1));
+    for (let i = 0; tag <= letzter && i < 370; i += 1, tag.setDate(tag.getDate() + 1))
+      if (tag.getDate() === +d[1] && tag.getMonth() + 1 === +d[2] && (!d[3] || tag.getFullYear() === +d[3])) return true;
+    return t.heu.includes(w);
+  });
+}
+// Serien (gleiche Kennung) zu einem Treffer zusammenfassen; die Liste ist schon sortiert, der erste Termin steht vorn
+function terminReihen(liste) {
+  const m = new Map();
+  for (const t of liste) {
+    if (!m.has(t.reihe)) m.set(t.reihe, []);
+    m.get(t.reihe).push(t);
+  }
+  return [...m.entries()].map(([key, termine]) => ({ key, termine, t: termine[0] }));
+}
+function terminZeit(t, heute) {
+  const uhr = (d) => `${zwei(d.getHours())}:${zwei(d.getMinutes())}`;
+  const von = datStr(t.start);
+  const bis = datStr(new Date(Math.max(+t.start, +t.ende - 1)));
+  const tag = (s) => fmtTag(s, heute, true);
+  if (t.ganz) return von === bis ? `${tag(von)} · ganztägig` : `${tag(von)} – ${tag(bis)}`;
+  if (von === bis) return `${tag(von)} · ${uhr(t.start)}${+t.ende > +t.start ? `–${uhr(t.ende)}` : ""}`;
+  return `${tag(von)} ${uhr(t.start)} – ${tag(datStr(t.ende))} ${uhr(t.ende)}`;
+}
+function terminAbstand(t, heute) {
+  const n = tageBis(datStr(t.start), heute);
+  if (n === 0) return "heute";
+  if (n === 1) return "morgen";
+  if (n === -1) return "gestern";
+  if (n < 0 && +t.ende > Date.now()) return "läuft gerade";
+  const a = Math.abs(n);
+  const s = a < 60 ? `${a} Tagen` : a < 700 ? `${Math.round(a / 30.4)} Monaten` : `${Math.round(a / 365)} Jahren`;
+  return `${n > 0 ? "in" : "vor"} ${s}`;
+}
+
+const CSS_SUCHE = `
+  .leiste { padding: 6px 12px 4px; display: flex; flex-direction: column; gap: 8px; }
+  .fchip ha-icon { --mdc-icon-size: 16px; }
+  .chips { flex-wrap: wrap; overflow: visible; }
+  .chips[hidden], .karte[hidden], .ergebnis[hidden] { display: none; }
+  .ergebnis { padding: 4px 12px 12px; }
+  .stand { font-size: 12.5px; color: var(--secondary-text-color); margin: 2px 4px 6px; }
+  .stand.warn { color: var(--error-color, #db4437); }
+  .bereich { font-size: 15px; font-weight: 600; margin: 14px 4px 4px; display: flex; align-items: center; gap: 6px; }
+  .bereich ha-icon { --mdc-icon-size: 20px; color: var(--primary-color); }
+  .bereich .anz { font-size: 12px; font-weight: 500; border-radius: 10px; padding: 0 8px; line-height: 20px; background: var(--secondary-background-color); }
+  .monat { font-size: 12.5px; font-weight: 600; color: var(--secondary-text-color); margin: 10px 4px 4px; }
+  .t { border-left: 4px solid var(--c); border-radius: 6px; background: color-mix(in srgb, var(--c) 12%, transparent); margin: 0 0 4px; }
+  .t-kopf { display: flex; align-items: center; gap: 10px; padding: 7px 10px; cursor: pointer; }
+  .t-bild { flex: none; display: inline-flex; color: var(--c); }
+  .t-haupt { flex: 1; min-width: 0; }
+  .t-titel { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+  .t-zeit { font-size: 13px; color: var(--secondary-text-color); }
+  .t-zeit b { font-weight: 600; color: var(--primary-text-color); }
+  .t-rest { flex: none; font-size: 12px; color: var(--secondary-text-color); text-align: right; }
+  .t-serie { display: inline-flex; align-items: center; gap: 3px; }
+  .t-serie ha-icon { --mdc-icon-size: 14px; }
+  .t-mehr { padding: 0 10px 9px 14px; font-size: 13.5px; display: flex; flex-direction: column; gap: 5px; }
+  .t-mehr div { white-space: pre-line; overflow-wrap: anywhere; }
+  .t-mehr .k { color: var(--secondary-text-color); }
+  .vergangen .t { opacity: .8; }
+  .weiter { margin: 6px 0 2px; }
+  .hilfen { padding: 4px 12px 12px; }
+`;
+
+class FamilienkalenderSuche extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    PebsPosition.anbinden(this.shadowRoot);
+    this._mk = new PebsMarkieren(this.shadowRoot);
+    PebsLeeren.anbinden(this.shadowRoot);
+    this._suche = "";
+    this._auf = new Set();
+    this._mehr = {};
+    this._speicher = {}; // "vor" | "zurueck" | "aufgaben" → { zeit, … }
+    this._bauNr = 0;
+    this._ui = { vergangen: false, aufgaben: false };
+    try {
+      const u = JSON.parse(localStorage.getItem(SUCHE_UI_KEY) || "{}") || {};
+      this._ui = { vergangen: u.vergangen === true, aufgaben: u.aufgaben === true };
+    } catch (e) {
+      /* privat/gesperrt – Standard */
+    }
+  }
+
+  static getStubConfig(hass) {
+    return { entities: Object.keys((hass && hass.states) || {}).filter((e) => e.startsWith("calendar.")).slice(0, 3) };
+  }
+
+  setConfig(config) {
+    const c = config || {};
+    if (!c.entities && !c.karte) throw new Error("Bitte unter „karte:“ die Kalenderkarte oder unter „entities:“ die Kalender angeben.");
+    this._config = c;
+    this._zeilen = kalenderZeilen(c);
+    this._speicher = {};
+    this._aufbauen();
+    const json = JSON.stringify(c.karte || null);
+    if (json !== this._karteJson) {
+      this._karteJson = json;
+      this._karteBauen();
+    }
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (this._karte) this._karte.hass = hass;
+  }
+
+  get hass() {
+    return this._hass;
+  }
+
+  set preview(w) {
+    this._preview = w;
+    if (this._karte) this._karte.preview = w;
+  }
+
+  async getCardSize() {
+    let n = 5;
+    try {
+      if (this._karte && this._karte.getCardSize) n = Number(await this._karte.getCardSize()) || n;
+    } catch (e) {
+      /* Größe unbekannt */
+    }
+    return n + 1;
+  }
+
+  getGridOptions() {
+    return { columns: 12, rows: "auto", min_columns: 6 };
+  }
+
+  _pname(id) {
+    return FamilienaufgabenKarte.prototype._pname.call(this, id);
+  }
+
+  async _karteBauen() {
+    const nr = ++this._bauNr;
+    const platz = this.shadowRoot.querySelector(".karte");
+    if (!this._config.karte) {
+      this._karte = null;
+      platz.replaceChildren();
+      return;
+    }
+    const helfer = await window.loadCardHelpers();
+    if (nr !== this._bauNr) return;
+    const el = helfer.createCardElement(this._config.karte);
+    el.addEventListener("ll-rebuild", (ev) => {
+      ev.stopPropagation();
+      if (nr === this._bauNr) this._karteBauen();
+    }, { once: true });
+    if (this._hass) el.hass = this._hass;
+    if (this._preview !== undefined) el.preview = this._preview;
+    platz.replaceChildren(el);
+    this._karte = el;
+  }
+
+  _aufbauen() {
+    if (this._gebaut) return;
+    this._gebaut = true;
+    const r = this.shadowRoot;
+    r.innerHTML = `
+      <style>${CSS_BASIS}${CSS_KARTE}${CSS_SUCHE}:host { max-width: none; }</style>
+      <div class="leiste">
+        <div class="suche"><ha-icon icon="mdi:calendar-search"></ha-icon><input type="search" placeholder="Termine suchen …" aria-label="Termine suchen" autocomplete="off"></div>
+        <div class="chips" hidden></div>
+      </div>
+      <div class="ergebnis" hidden></div>
+      <div class="karte"></div>
+      <div class="hilfen"></div>`;
+    r.querySelector("input").addEventListener("input", (e) => {
+      this._suche = e.target.value;
+      clearTimeout(this._warte);
+      this._warte = setTimeout(() => this._suchen(), 180);
+    });
+    r.addEventListener("click", (e) => this._klick(e));
+    r.querySelector(".hilfen").innerHTML = this._hilfeHtml();
+  }
+
+  _hilfeHtml() {
+    return FamilienaufgabenKarte.prototype._hilfe.call(this, "suche", "Termine suchen – so funktioniert's", [
+      `Gesucht wird in <b>allen Kalendern dieser Ansicht von heute bis in ${SUCHE_JAHRE_VOR} Jahren</b> – nicht nur in den angezeigten Tagen. Ab zwei Zeichen stehen die Treffer anstelle der Agenda; ist das Feld leer (✕), ist die Agenda wieder da.`,
+      "Gefunden werden Titel, Ort, Beschreibung, Kalender und Person. Mehrere Wörter müssen alle vorkommen („Zahnarzt Kontrolle“). Ein Datum wie „15.3.“ oder „15.03.2027“ zeigt die Termine dieses Tages.",
+      "<b>Serien</b> (z. B. jede Woche) stehen nur einmal da, mit dem nächsten Termin. Antippen zeigt alle weiteren Tage, dazu Ort, Beschreibung und Kalender.",
+      `<b>Auch vergangene</b> sucht zusätzlich ${SUCHE_JAHRE_ZURUECK} Jahre zurück, die neuesten zuerst. Einmalige Google-Termine kennt Home Assistant aber erst ab etwa drei Monaten, bevor der Kalender eingebunden wurde – ab wann, steht bei den Treffern. Ältere findest du in der Google-Kalender-App.`,
+      "<b>Auch Aufgaben</b> zeigt darunter passende Familienaufgaben (erledigte nur zusammen mit „Auch vergangene“); Antippen springt zur Aufgabe. Beide Schalter merkt sich das Gerät. Die Suche über den Familienaufgaben durchsucht weiter nur Aufgaben.",
+    ]);
+  }
+
+  // ---------------------------------------------------------------- Daten
+  _frisch(k) {
+    const s = this._speicher[k];
+    return s && Date.now() - s.zeit < (s.fehler && s.fehler.length ? 30 * 1000 : SUCHE_HALTBAR); // nach einem Fehler bald wieder
+  }
+
+  async _holen(k) {
+    if (this._frisch(k)) return;
+    if (!this._laedt) this._laedt = {};
+    if (this._laedt[k]) return this._laedt[k];
+    const speicher = this._speicher;
+    this._laedt[k] = (async () => {
+      if (k === "aufgaben") {
+        try {
+          const r = await FamilienaufgabenKarte.prototype._dienst.call(this, "liste", {});
+          if (!r.ok) throw new Error(r.fehler || "keine Antwort");
+          speicher[k] = { zeit: Date.now(), aufgaben: r.aufgaben || [], kategorien: (r.einstellungen && r.einstellungen.kategorien) || [] };
+        } catch (e) {
+          speicher[k] = { zeit: Date.now(), aufgaben: [], kategorien: [], fehler: ["Familienaufgaben"] };
+        }
+        return;
+      }
+      const heute = parseDat(heuteStr());
+      const rand = new Date(heute);
+      rand.setFullYear(rand.getFullYear() + (k === "vor" ? SUCHE_JAHRE_VOR : -SUCHE_JAHRE_ZURUECK));
+      const [von, bis] = k === "vor" ? [heute, rand] : [rand, heute];
+      const antworten = {};
+      const fehler = [];
+      await Promise.all([...new Set(this._zeilen.map((z) => z.entity))].map(async (e) => {
+        try {
+          antworten[e] = await this._hass.callApi("GET", `calendars/${e}?start=${encodeURIComponent(von.toISOString())}&end=${encodeURIComponent(bis.toISOString())}`);
+        } catch (x) {
+          fehler.push(this._pname(e));
+        }
+      }));
+      let termine = termineZusammen(this._zeilen, antworten);
+      // Was heute noch läuft, steht schon bei „ab heute“
+      if (k === "zurueck") termine = termine.filter((t) => +t.ende <= +heute);
+      for (const t of termine) t.heu = falten([t.titel, t.ort, t.text, this._pname(t.zeile.entity), ...t.zeile.label.filter((l) => l.startsWith("person.")).map((l) => this._pname(l))].join(" "));
+      termine.sort((a, b) => (k === "vor" ? a.start - b.start : b.start - a.start));
+      const einmalig = termine.filter((t) => !t.serie);
+      speicher[k] = { zeit: Date.now(), termine, fehler, ab: k === "zurueck" && einmalig.length ? einmalig[einmalig.length - 1].start : null };
+    })();
+    try {
+      await this._laedt[k];
+    } finally {
+      delete this._laedt[k];
+    }
+  }
+
+  async _suchen() {
+    if (this._suche.trim() !== this._letzte) {
+      this._letzte = this._suche.trim();
+      this._mehr = {};
+      this._auf.clear();
+    }
+    this._zeichnen();
+    if (this._letzte.length < 2 || !this._hass) return;
+    const noetig = ["vor", this._ui.vergangen && "zurueck", this._ui.aufgaben && "aufgaben"].filter((k) => k && !this._frisch(k));
+    if (!noetig.length) return;
+    await Promise.all(noetig.map((k) => this._holen(k).then(() => this._zeichnen())));
+  }
+
+  // ---------------------------------------------------------------- Zeichnen
+  _zeichnen() {
+    if (this._mk.halten(() => this._zeichnen())) return;
+    const r = this.shadowRoot;
+    const aktiv = this._suche.trim().length >= 2;
+    const chips = r.querySelector(".chips");
+    const erg = r.querySelector(".ergebnis");
+    r.querySelector(".karte").hidden = aktiv;
+    erg.hidden = !aktiv;
+    chips.hidden = !aktiv;
+    if (!aktiv) {
+      erg.innerHTML = "";
+      return;
+    }
+    const chip = (k, icon, text) => `<button class="fchip ${this._ui[k] ? "an" : ""}" data-a="schalter" data-w="${k}" aria-pressed="${this._ui[k]}"><ha-icon icon="${this._ui[k] ? "mdi:check" : icon}"></ha-icon>${text}</button>`;
+    chips.innerHTML = chip("vergangen", "mdi:history", "Auch vergangene") + chip("aufgaben", "mdi:clipboard-check-outline", "Auch Aufgaben");
+    const woerter = falten(this._suche).split(/\s+/).filter(Boolean);
+    erg.innerHTML = [
+      this._termineHtml("vor", woerter, "Ab heute", "mdi:calendar-arrow-right"),
+      this._ui.vergangen ? this._termineHtml("zurueck", woerter, "Vergangen", "mdi:history") : "",
+      this._ui.aufgaben ? this._aufgabenHtml(woerter) : "",
+    ].join("");
+  }
+
+  _bereich(name, icon, n, inhalt, klasse = "") {
+    return `<div class="${klasse}"><div class="bereich"><ha-icon icon="${icon}"></ha-icon><span>${name}</span>${n === null ? "" : `<span class="anz">${n}</span>`}</div>${inhalt}</div>`;
+  }
+
+  _fehlerHtml(s) {
+    return s.fehler && s.fehler.length ? `<div class="stand warn">Nicht erreichbar: ${esc(s.fehler.join(", "))} – ab einer halben Minute versucht es die nächste Suche noch einmal.</div>` : "";
+  }
+
+  _weiterHtml(k, n) {
+    const bis = this._mehr[k] || SUCHE_SEITE;
+    return n > bis ? `<button class="mini weiter" data-a="weiter" data-w="${esc(k)}" data-pebs-weiter><ha-icon icon="mdi:chevron-down"></ha-icon><span>Weitere zeigen (${n - bis})</span></button>` : "";
+  }
+
+  _termineHtml(k, woerter, name, icon) {
+    const s = this._speicher[k];
+    if (!s) return this._bereich(name, icon, null, `<div class="stand">Kalender werden durchsucht …</div>`);
+    const heute = heuteStr();
+    const reihen = terminReihen(s.termine.filter((t) => terminPasst(t, woerter)));
+    let monat = "";
+    const zeilen = reihen.slice(0, this._mehr[k] || SUCHE_SEITE).map((x) => {
+      const m = `${MONATE[x.t.start.getMonth()]} ${x.t.start.getFullYear()}`;
+      const kopf = m !== monat ? `<div class="monat">${m}</div>` : "";
+      monat = m;
+      return kopf + this._terminHtml(k, x, heute);
+    });
+    const leer = k === "vor" ? `Kein passender Termin in den nächsten ${SUCHE_JAHRE_VOR} Jahren.` : "Kein passender vergangener Termin.";
+    const ab = k === "zurueck" && s.ab ? `<div class="stand">Einmalige Termine kennt Home Assistant hier ab ${esc(fmtTag(datStr(s.ab), "1900-01-01", true))}.</div>` : "";
+    return this._bereich(name, icon, reihen.length, this._fehlerHtml(s) + ab + (zeilen.join("") || `<div class="stand">${leer}</div>`) + this._weiterHtml(k, reihen.length), k === "zurueck" ? "vergangen" : "");
+  }
+
+  _terminHtml(k, x, heute) {
+    const t = x.t;
+    const id = `${k}|${x.key}`;
+    const auf = this._auf.has(id);
+    const n = x.termine.length;
+    const bild = t.zeile.label.map((l) => (l.startsWith("person.") ? FamilienaufgabenKarte.prototype._avatar.call(this, l, 26) : /^[a-z]+:/.test(l) ? `<ha-icon icon="${esc(l)}"></ha-icon>` : "")).join("");
+    let mehr = "";
+    if (auf) {
+      const z = [];
+      if (t.ort) z.push(`<div><span class="k">Ort:</span> ${esc(t.ort)}</div>`);
+      if (t.text) z.push(`<div>${esc(t.text)}</div>`);
+      z.push(`<div><span class="k">Kalender:</span> ${esc(this._pname(t.zeile.entity))}</div>`);
+      if (n > 1) {
+        const mk = `tage|${id}`;
+        const bis = this._mehr[mk] || SUCHE_SEITE;
+        z.push(`<div><span class="k">${k === "vor" ? "Alle Termine" : "Alle vergangenen Termine"} (${n}):</span></div>`);
+        z.push(...x.termine.slice(0, bis).map((y) => `<div>${esc(terminZeit(y, heute))}</div>`));
+        z.push(this._weiterHtml(mk, n));
+      }
+      mehr = `<div class="t-mehr">${z.join("")}</div>`;
+    }
+    return `<div class="t" style="--c:${esc(t.zeile.farbe)}"><div class="t-kopf" data-a="auf" data-w="${esc(id)}" role="button" aria-expanded="${auf}">
+      ${bild ? `<span class="t-bild">${bild}</span>` : ""}
+      <div class="t-haupt"><div class="t-titel">${esc(t.titel)}</div><div class="t-zeit"><b>${esc(terminZeit(t, heute))}</b>${t.ort && !auf ? ` · ${esc(t.ort.split("\n")[0])}` : ""}</div></div>
+      <div class="t-rest">${esc(terminAbstand(t, heute))}${n > 1 ? `<br><span class="t-serie"><ha-icon icon="mdi:repeat"></ha-icon>${n} Termine</span>` : ""}</div></div>${mehr}</div>`;
+  }
+
+  _aufgabenHtml(woerter) {
+    const name = "Aufgaben";
+    const icon = "mdi:clipboard-check-multiple-outline";
+    const s = this._speicher.aufgaben;
+    if (!s) return this._bereich(name, icon, null, `<div class="stand">Aufgaben werden durchsucht …</div>`);
+    const heute = heuteStr();
+    const kat = (id) => s.kategorien.find((x) => x.id === id);
+    const treffer = sortiere(s.aufgaben.filter((a) => {
+      if (a.status === "erledigt" && !this._ui.vergangen) return false;
+      const heu = falten([a.titel, a.notiz, ...(a.tags || []), (kat(a.kategorie) || {}).name, ...[...(a.fuer || []), ...(a.macher || [])].map((p) => this._pname(p))].join(" "));
+      return woerter.every((w) => heu.includes(w));
+    }), "faellig");
+    const zeilen = treffer.slice(0, this._mehr.aufgaben || SUCHE_SEITE).map((a) => {
+      const st = STATUS_MAP[a.status] || STATUS[0];
+      const k = kat(a.kategorie);
+      const d = FamilienaufgabenKarte.prototype._zeileDatum.call(this, a, heute);
+      return `<div class="t" style="--c:${esc(st.farbe)}"><div class="t-kopf" data-a="aufgabe" data-w="${esc(a.id)}" role="button">
+        <span class="t-bild"><ha-icon icon="${esc((k && k.icon) || st.icon)}"></ha-icon></span>
+        <div class="t-haupt"><div class="t-titel">${esc(a.titel)}</div><div class="t-zeit">${esc(st.name)}${d ? ` · <b>${esc(d.text)}</b>` : ""}</div></div>
+        <div class="t-rest"><ha-icon icon="mdi:chevron-right"></ha-icon></div></div></div>`;
+    });
+    return this._bereich(name, icon, treffer.length, this._fehlerHtml(s) + (zeilen.join("") || `<div class="stand">Keine passende Aufgabe.</div>`) + this._weiterHtml("aufgaben", treffer.length));
+  }
+
+  _klick(e) {
+    const el = e.target.closest("[data-a]");
+    if (!el) return;
+    const w = el.dataset.w;
+    if (el.dataset.a === "schalter") {
+      this._ui[w] = !this._ui[w];
+      try {
+        localStorage.setItem(SUCHE_UI_KEY, JSON.stringify(this._ui));
+      } catch (x) {
+        /* privat/gesperrt – egal */
+      }
+      this._suchen();
+    } else if (el.dataset.a === "auf") {
+      if (!this._auf.delete(w)) this._auf.add(w);
+      this._zeichnen();
+    } else if (el.dataset.a === "weiter") {
+      this._mehr[w] = (this._mehr[w] || SUCHE_SEITE) + SUCHE_SEITE;
+      this._zeichnen();
+    } else if (el.dataset.a === "aufgabe") {
+      const st = this._hass.states["sensor.familienaufgaben"];
+      const link = (st && st.attributes.link) || window.location.pathname;
+      // Zweimal dieselbe Aufgabe: erst den alten Sprunglink wegnehmen, sonst springt die Aufgabenkarte nicht noch einmal
+      if (new URLSearchParams(window.location.search).get("aufgabe") === w) {
+        window.history.replaceState(null, "", window.location.pathname);
+        window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: true } }));
+      }
+      navigieren(`${link}${link.includes("?") ? "&" : "?"}aufgabe=${encodeURIComponent(w)}`);
+    }
+  }
+}
+
+if (!customElements.get("familienkalender-suche")) {
+  customElements.define("familienkalender-suche", FamilienkalenderSuche);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "familienkalender-suche",
+    name: "Familienkalender: Terminsuche",
+    description: "Suchleiste über einer Kalenderkarte – findet Termine der nächsten 2 Jahre, auf Wunsch auch vergangene und Aufgaben.",
+    preview: false,
+  });
 }
 
 // ------------------------------------------------------------------ Seitenleiste

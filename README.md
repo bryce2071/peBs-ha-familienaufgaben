@@ -81,6 +81,23 @@ type: custom:familienaufgaben-karte
 Am besten als Ansicht vom Typ *Panel*. Liegt die Karte auf einem eigenen Dashboard, in den
 Optionen den Pfad dorthin als Ziel der Benachrichtigungen eintragen (z. B. `/mein-dashboard/aufgaben`).
 
+### Terminsuche über dem Kalender (ab 1.21.0)
+
+`custom:familienkalender-suche` setzt eine Suchleiste über eine Kalenderkarte. Gesucht wird in den Kalendern selbst – von
+heute bis in 2 Jahren, nicht nur in den angezeigten Tagen –, auf Wunsch auch 5 Jahre zurück und in den Familienaufgaben.
+Kalender, Farben, Personen und `allowlist`/`blocklist` übernimmt sie aus `entities` der inneren Karte:
+
+```yaml
+type: custom:familienkalender-suche
+karte:
+  type: custom:calendar-card-pro
+  entities:
+    - entity: calendar.familie
+```
+
+Ohne innere Karte geht es auch nur mit `entities:`. Einmalige Google-Termine liefert Home Assistant erst ab etwa drei
+Monaten vor dem Einbinden des Kalenders; ältere findet deshalb auch die Suche nicht.
+
 ## Sensoren
 
 | Entität | Zustand | Attribute |

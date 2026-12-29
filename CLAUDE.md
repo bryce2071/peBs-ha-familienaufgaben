@@ -30,6 +30,7 @@ zum Suchen mit `grep`. Kommt eine Funktion dazu oder zieht sie um, Überblick un
 | Karte: Liste, Filter, Agenda-Gruppen | Karte | `_gruppen`, `_zeichneListe`, `_aufgabeHtml` |
 | Karte: Formular | Karte | `_formOeffnen`, `_formHtml` |
 | Karte: Sprunglink aus anderen Karten | Karte | `_linkPruefen` |
+| Terminsuche über dem Familienkalender (`custom:familienkalender-suche`) | Karte | `FamilienkalenderSuche`, `termineZusammen`, `terminPasst`, `terminReihen` |
 | Seitenleiste | `__init__.py`, Karte | `_frontend_anmelden`, `FamilienaufgabenPanel` |
 | ✕ zum Leeren in Eingabe- und Suchfeldern (gemeinsamer Baustein) | Karte | `PebsLeeren`, `PebsLeeren.anbinden` |
 
@@ -104,6 +105,18 @@ Karte: Abschnitte stehen als Kommentar im Code (`grep -n -- "// ---"`), z. B. �
   angezeigt, danach meldete der Dienst aber `NameError`; das Ereignis `pebs_verbund_geaendert` fiel aus, und
   `_verbund_melden` scheiterte still (nur im Debug-Log). Vor einem Release deshalb nach Namen suchen, die gelesen, aber
   weder importiert noch definiert werden (z. B. mit `pyflakes custom_components/familienaufgaben`).
+
+## Terminsuche (ab 1.21.0)
+
+- Wunsch des Nutzers (29.12.2026): Suche für den Kalender, die nicht nur die angezeigten 14 Tage, sondern alle künftigen
+  Termine (1 bis 2 Jahre) findet, vergangene auf Wunsch; Termine lieber getrennt von den Aufgaben, beides zusammen optional.
+- `custom:familienkalender-suche` umschließt die Kalenderkarte (Feld `karte`) und liest deren `entities` (Kalender, Farbe,
+  `label`, `allowlist`/`blocklist`) – nur dort pflegen. Im Dashboard: `pebs-rahmen-card` → `familienkalender-suche` →
+  `calendar-card-pro`. Während einer Suche (ab 2 Zeichen) ist die Agenda ausgeblendet.
+- Daten: `hass.callApi("GET", "calendars/<entity>?start=…&end=…")`, je Richtung 5 Minuten gemerkt. Doppelte (Titel und
+  Zeitraum gleich) nur einmal, Serien nach `uid` (ohne `_R…`) plus Titel zusammengefasst.
+- Grenze: Die Google-Integration von Home Assistant holt einmalige Termine nur ab rund 90 Tagen vor dem Einbinden; Serien
+  reichen weiter zurück. Die Karte nennt das früheste Datum bei „Vergangen“.
 
 ## Zahlen vom Menü bis zum Eintrag (ab 1.19.0, Regel für alle peBs-Karten)
 
