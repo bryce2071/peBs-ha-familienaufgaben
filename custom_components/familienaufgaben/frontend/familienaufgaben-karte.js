@@ -7,7 +7,7 @@
  * Für andere Karten: customElements.get("familienaufgaben-karte").neueAufgabe(hass, vorlage) öffnet das Formular
  * „Neue Aufgabe“ vorausgefüllt über der aktuellen Seite (siehe dort).
  */
-const FA_VERSION = "1.22.0";
+const FA_VERSION = "1.23.0";
 
 /* Untergruppen, die einzeln im Menü mitzählen können (ab 1.20.0): Schlüssel wie in KARTEN von „peBs Menü-Zahlen“ */
 const FA_MENUE_GRUPPEN = [["offen", "offen"], ["neu", "neu"], ["planung", "in planung"], ["arbeit", "in bearbeitung"], ["heute", "heute"], ["ueberfaellig", "überfällig"], ["verpasst", "verpasst"]];
@@ -427,7 +427,6 @@ const CSS_BASIS = `
 `;
 
 const CSS_KARTE = `
-  :host { max-width: 980px; margin: 0 auto; }
   ha-card { overflow: hidden; }
   .kopf { padding: 12px 12px 4px 16px; }
   .titelzeile { display: flex; align-items: center; gap: 8px; }
@@ -2831,6 +2830,7 @@ class FamilienaufgabenKarte extends HTMLElement {
       "<b>Aufgaben aus anderen Karten:</b> In peBs Versicherungen &amp; Verträge und in peBs Hausanalyse Live legt „Als Aufgabe“ unter einer Antwort von Claude eine Aufgabe an – in Versicherungen auch unter jedem Befund, Prüfpunkt, jeder Steuer-Aufgabe, den Eckdaten eines Vertrags, unter jedem Dokument, jedem Eintrag im Tab „Wissen“ und jeder Frist. Dort öffnet sich dieses Formular „Neue Aufgabe“ vorausgefüllt (Titel, Notiz mit Frage, kompletter Antwort und Quellen bzw. mit den Angaben des Eintrags, Tag #Versicherungen bzw. #Haus; bei einer Frist auch „Bis Datum“ = Datum der Frist bzw. der Termin) – den Rest ergänzt man und speichert. Die Karte, aus der sie kommt, zeigt danach auf jedem Gerät „Als Aufgabe angelegt: …“ mit einem Link, der hierher zur Aufgabe springt (die Aufgabe merkt sich, aus welchem Eintrag sie kommt; ist sie erledigt, steht „erledigt“ dahinter, ist sie gelöscht, verschwindet der Hinweis). Das gilt für alle peBs-Karten mit „Als Aufgabe“: Was sich ein Gerät gemerkt hat (auch ältere Aufgaben), meldet es beim Laden der Seite hierher, und jedes Gerät holt sich die Liste – bei Karten mit älterem Baustein erscheint der Hinweis nach dem nächsten Laden der Seite, erledigte mit „(erledigt)“.",
       "<b>Speichern</b> (Aufgabe, Termin, Einstellungen): Der Knopf blinkt „Wird gespeichert …“. Danach schließt sich der Dialog und unten steht kurz „Gespeichert.“ bzw. „Aufgabe angelegt.“ – klappt es nicht, bleibt der Dialog offen, der Knopf zeigt rot „✗ Nicht gespeichert“ und der Grund steht im Dialog.",
       "<b>Markieren und kopieren:</b> Texte und Zahlen lange antippen (Handy, Tablet) oder mit der Maus ziehen bzw. doppelt klicken – dann wie gewohnt kopieren. Solange etwas markiert ist, aktualisiert sich die Karte nicht, damit die Markierung bleibt; danach holt sie es nach.",
+      "<b>Volle Breite (neu in 1.23):</b> Die Karte nutzt immer die ganze Breite des Fensters – am Handy, am Tablet und am Rechner. Sie ist nicht mehr auf eine feste Breite begrenzt und steht nicht mehr schmal in der Mitte.",
       "<b>Auswahllisten von A bis Z (neu in 1.22):</b> Auswahllisten mit Namen – zum Beispiel Personen, Kategorien, Konten oder Gruppen – sind alphabetisch sortiert, ebenso die Vorschläge, die beim Tippen in einem Feld erscheinen. Umlaute stehen bei ihrem Grundbuchstaben (Ä bei A), Groß- und Kleinschreibung spielt keine Rolle. Einträge wie „alle“, „automatisch“ oder „bitte wählen“ bleiben oben, ein Eintrag zum Neuanlegen bleibt unten. Listen mit eigener Reihenfolge – Zeiträume, Jahre, Sortierung, Zustand, Einheiten – bleiben, wie sie sind.",
       "<b>✕ zum Leeren:</b> Steht in einem Such- oder Eingabefeld etwas, zeigt es rechts ein ✕ – in Suchfeldern immer, in den anderen Feldern, während du darin schreibst (am Rechner auch beim Darüberfahren). Ein Tipp darauf leert das Feld; ein Suchfeld leert sich, ohne dass die Tastatur aufgeht. Strg+Z holt den Text gleich danach zurück. Datum und Uhrzeit haben kein ✕.",
       "<b>Neu laden:</b> Konnten die Aufgaben nicht geladen werden, steht im Hinweis „Neu laden“. Drückst du darauf, dreht sich das ⟳ und ein Lichtstreifen läuft über den Knopf, bis es noch einmal versucht wurde – klappt es, verschwindet der Hinweis, sonst steht kurz „Nicht aktualisiert“ (rot) am Knopf.",
@@ -5416,7 +5416,7 @@ class FamilienaufgabenPanel extends HTMLElement {
           }
           .kopf button[hidden] { display: none; }
           .titel { font-size: 20px; font-weight: 400; margin-left: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-          .inhalt { max-width: 1200px; margin: 0 auto; padding: 8px; box-sizing: border-box; }
+          .inhalt { padding: 8px; box-sizing: border-box; }
         </style>
         <div class="kopf">
           <button class="menue" title="Menü" aria-label="Menü"><ha-icon icon="mdi:menu"></ha-icon></button>
