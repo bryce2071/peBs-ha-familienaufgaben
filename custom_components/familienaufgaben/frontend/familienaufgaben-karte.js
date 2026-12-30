@@ -7,7 +7,7 @@
  * Für andere Karten: customElements.get("familienaufgaben-karte").neueAufgabe(hass, vorlage) öffnet das Formular
  * „Neue Aufgabe“ vorausgefüllt über der aktuellen Seite (siehe dort).
  */
-const FA_VERSION = "1.21.0";
+const FA_VERSION = "1.22.0";
 
 /* Untergruppen, die einzeln im Menü mitzählen können (ab 1.20.0): Schlüssel wie in KARTEN von „peBs Menü-Zahlen“ */
 const FA_MENUE_GRUPPEN = [["offen", "offen"], ["neu", "neu"], ["planung", "in planung"], ["arbeit", "in bearbeitung"], ["heute", "heute"], ["ueberfaellig", "überfällig"], ["verpasst", "verpasst"]];
@@ -1601,6 +1601,57 @@ PebsAktualisieren.STIL = `
 `;
 // ------------------------------------------------------------------ Ende „Animierter Aktualisieren-Knopf“
 
+// ------------------------------------------------------------------ Auswahllisten von A bis Z (gleich in allen peBs-Karten)
+// Regel des Nutzers (30.12.2026): Auswahllisten sind alphabetisch von A bis Z sortiert – deutsch, Groß/klein egal, Umlaute
+// beim Grundbuchstaben, Zahlen nach ihrem Wert. Sortiert werden alle <datalist> (Vorschläge beim Tippen) und jedes
+// <select> mit dem Attribut data-pebs-az. Oben bleiben Einträge mit leerem Wert („alle“, „automatisch“, „bitte wählen“),
+// unten Einträge zum Neuanlegen (Wert beginnt mit „+“ oder „__“, oder ist „-“). Die Auswahl bleibt erhalten. Kein
+// data-pebs-az bekommen Listen mit eigener Reihenfolge: Zeiträume, Jahre, Sortierung, Zustand, Einheiten, Stufen.
+// Eine <datalist> mit eigener Reihenfolge bekommt data-pebs-az="aus".
+// Einbinden: PebsAz.anbinden(shadowRoot) – auch für Fenster mit eigener Wurzel; mehrfaches Anbinden schadet nicht.
+class PebsAz {
+  static vergleich(a, b) {
+    return String(a ?? "").localeCompare(String(b ?? ""), "de", { sensitivity: "base", numeric: true });
+  }
+
+  static ordnen(wurzel) {
+    for (const liste of wurzel.querySelectorAll("select[data-pebs-az], datalist")) {
+      if (liste.getAttribute("data-pebs-az") === "aus") continue;
+      const wahl = liste.tagName === "SELECT";
+      const vorher = wahl ? liste.value : null;
+      let bewegt = false;
+      for (const eltern of [liste, ...liste.querySelectorAll("optgroup")]) {
+        const alt = [...eltern.children].filter((o) => o.tagName === "OPTION");
+        if (alt.length < 2) continue;
+        const neu = alt.map((o, i) => {
+          const wert = o.hasAttribute("value") ? o.getAttribute("value") : o.textContent.trim();
+          const rang = !wahl ? 1 : wert === "" ? 0 : /^(\+|__)|^-$/.test(wert) ? 2 : 1;
+          return { o, i, rang, text: (wahl ? o.textContent : wert || o.textContent).trim() };
+        }).sort((a, b) => a.rang - b.rang || (a.rang === 1 ? PebsAz.vergleich(a.text, b.text) : 0) || a.i - b.i).map((x) => x.o);
+        if (neu.every((o, i) => o === alt[i])) continue;
+        const platz = alt.map((o) => { const p = document.createComment(""); eltern.replaceChild(p, o); return p; });
+        platz.forEach((p, i) => eltern.replaceChild(neu[i], p));
+        bewegt = true;
+      }
+      if (bewegt && wahl && liste.value !== vorher) liste.value = vorher;
+    }
+  }
+
+  static anbinden(wurzel) {
+    if (!wurzel || PebsAz.gebunden.has(wurzel) || typeof MutationObserver === "undefined") return;
+    PebsAz.gebunden.add(wurzel);
+    const beobachter = new MutationObserver(() => lauf());
+    const lauf = () => {
+      beobachter.disconnect(); // das eigene Umsortieren nicht wieder beobachten
+      try { PebsAz.ordnen(wurzel); } catch (_e) { /* eine Liste, die sich nicht sortieren lässt, bleibt, wie sie ist */ }
+      beobachter.observe(wurzel, { childList: true, subtree: true });
+    };
+    lauf();
+  }
+}
+PebsAz.gebunden = new WeakSet();
+// ------------------------------------------------------------------ Ende „Auswahllisten von A bis Z“
+
 // ------------------------------------------------------------------ ✕ zum Leeren (gleich in allen peBs-Karten)
 // Jedes Eingabe- und Suchfeld (Text, Zahl, Suche, E-Mail, Telefon, Passwort, mehrzeilig) zeigt rechts ein ✕, sobald etwas
 // drinsteht: in Suchfeldern immer, in den anderen Feldern, solange man darin schreibt (am Rechner auch beim Darüberfahren).
@@ -2443,6 +2494,7 @@ class FamilienaufgabenKarte extends HTMLElement {
     PebsPosition.anbinden(this.shadowRoot);
     this._mk = new PebsMarkieren(this.shadowRoot);
     PebsLeeren.anbinden(this.shadowRoot); // ✕ zum Leeren in allen Eingabe- und Suchfeldern
+    PebsAz.anbinden(this.shadowRoot); // Auswahllisten von A bis Z
     PebsAktualisieren.anbinden(this.shadowRoot); // animierte Aktualisieren-Knöpfe
     this._ui = ladeUi();
     this._daten = null;
@@ -2779,6 +2831,7 @@ class FamilienaufgabenKarte extends HTMLElement {
       "<b>Aufgaben aus anderen Karten:</b> In peBs Versicherungen &amp; Verträge und in peBs Hausanalyse Live legt „Als Aufgabe“ unter einer Antwort von Claude eine Aufgabe an – in Versicherungen auch unter jedem Befund, Prüfpunkt, jeder Steuer-Aufgabe, den Eckdaten eines Vertrags, unter jedem Dokument, jedem Eintrag im Tab „Wissen“ und jeder Frist. Dort öffnet sich dieses Formular „Neue Aufgabe“ vorausgefüllt (Titel, Notiz mit Frage, kompletter Antwort und Quellen bzw. mit den Angaben des Eintrags, Tag #Versicherungen bzw. #Haus; bei einer Frist auch „Bis Datum“ = Datum der Frist bzw. der Termin) – den Rest ergänzt man und speichert. Die Karte, aus der sie kommt, zeigt danach auf jedem Gerät „Als Aufgabe angelegt: …“ mit einem Link, der hierher zur Aufgabe springt (die Aufgabe merkt sich, aus welchem Eintrag sie kommt; ist sie erledigt, steht „erledigt“ dahinter, ist sie gelöscht, verschwindet der Hinweis). Das gilt für alle peBs-Karten mit „Als Aufgabe“: Was sich ein Gerät gemerkt hat (auch ältere Aufgaben), meldet es beim Laden der Seite hierher, und jedes Gerät holt sich die Liste – bei Karten mit älterem Baustein erscheint der Hinweis nach dem nächsten Laden der Seite, erledigte mit „(erledigt)“.",
       "<b>Speichern</b> (Aufgabe, Termin, Einstellungen): Der Knopf blinkt „Wird gespeichert …“. Danach schließt sich der Dialog und unten steht kurz „Gespeichert.“ bzw. „Aufgabe angelegt.“ – klappt es nicht, bleibt der Dialog offen, der Knopf zeigt rot „✗ Nicht gespeichert“ und der Grund steht im Dialog.",
       "<b>Markieren und kopieren:</b> Texte und Zahlen lange antippen (Handy, Tablet) oder mit der Maus ziehen bzw. doppelt klicken – dann wie gewohnt kopieren. Solange etwas markiert ist, aktualisiert sich die Karte nicht, damit die Markierung bleibt; danach holt sie es nach.",
+      "<b>Auswahllisten von A bis Z (neu in 1.22):</b> Auswahllisten mit Namen – zum Beispiel Personen, Kategorien, Konten oder Gruppen – sind alphabetisch sortiert, ebenso die Vorschläge, die beim Tippen in einem Feld erscheinen. Umlaute stehen bei ihrem Grundbuchstaben (Ä bei A), Groß- und Kleinschreibung spielt keine Rolle. Einträge wie „alle“, „automatisch“ oder „bitte wählen“ bleiben oben, ein Eintrag zum Neuanlegen bleibt unten. Listen mit eigener Reihenfolge – Zeiträume, Jahre, Sortierung, Zustand, Einheiten – bleiben, wie sie sind.",
       "<b>✕ zum Leeren:</b> Steht in einem Such- oder Eingabefeld etwas, zeigt es rechts ein ✕ – in Suchfeldern immer, in den anderen Feldern, während du darin schreibst (am Rechner auch beim Darüberfahren). Ein Tipp darauf leert das Feld; ein Suchfeld leert sich, ohne dass die Tastatur aufgeht. Strg+Z holt den Text gleich danach zurück. Datum und Uhrzeit haben kein ✕.",
       "<b>Neu laden:</b> Konnten die Aufgaben nicht geladen werden, steht im Hinweis „Neu laden“. Drückst du darauf, dreht sich das ⟳ und ein Lichtstreifen läuft über den Knopf, bis es noch einmal versucht wurde – klappt es, verschwindet der Hinweis, sonst steht kurz „Nicht aktualisiert“ (rot) am Knopf.",
       "<b>Ansicht bleibt stehen (neu in 1.17):</b> Was du antippst, bleibt an seiner Stelle auf dem Bildschirm – auch wenn die Karte neu zeichnet oder kurz lädt. Verschwindet es (etwa weil es erledigt ist), rückt das Nächste an seinen Platz. Aufgeklapptes rollt nur so weit ins Bild, dass sein Anfang zu sehen ist – nie mehr von selbst ganz nach oben. Sobald du selbst rollst, hält die Karte nichts mehr fest.",
@@ -3492,6 +3545,7 @@ class FamilienaufgabenKarte extends HTMLElement {
       this._host.className = "familienaufgaben-ebene";
       const root = this._host.attachShadow({ mode: "open" });
       PebsLeeren.anbinden(root); // ✕ zum Leeren in allen Eingabe- und Suchfeldern
+      PebsAz.anbinden(root); // Auswahllisten von A bis Z
       PebsAktualisieren.anbinden(root); // animierte Aktualisieren-Knöpfe
       root.innerHTML = `<style>${CSS_BASIS}${CSS_EBENE}</style>
         <div class="hinter" hidden></div>
@@ -4667,7 +4721,7 @@ class FamilienaufgabenKarte extends HTMLElement {
         <div class="weg"><ha-icon icon="mdi:whatsapp"></ha-icon><div><b>WhatsApp</b>
           <div class="hilfe" style="margin-top:2px">${this._waBereit() ? "über die WhatsApp-Bridge – Absender ist das dort verbundene WhatsApp-Konto" : "WhatsApp-Bridge nicht gefunden – WhatsApp-Erinnerungen kommen per App"}</div></div></div>
         <div class="weg"><ha-icon icon="mdi:email-outline"></ha-icon><div><b>E-Mail</b> über
-          <select data-f="email_dienst"><option value="">– keinen –</option>${mailDienste.map((d) => `<option value="${esc(d)}" ${e.email_dienst === d ? "selected" : ""}>notify.${esc(d)}</option>`).join("")}</select>
+          <select data-pebs-az data-f="email_dienst"><option value="">– keinen –</option>${mailDienste.map((d) => `<option value="${esc(d)}" ${e.email_dienst === d ? "selected" : ""}>notify.${esc(d)}</option>`).join("")}</select>
           ${mailDienste.length ? "" : '<div class="hilfe">In Home Assistant ist noch kein E-Mail-Versand eingerichtet (z. B. SMTP). Bis dahin kommen E-Mail-Erinnerungen per App.</div>'}</div></div>
         <details class="geraete-box" ${e.kontakteOffen ? "open" : ""}><summary data-d="kontakte-auf">WhatsApp-Nummern und E-Mail-Adressen</summary><div class="kontakte">${kontakte}</div></details>
       </div>
@@ -4981,6 +5035,7 @@ class FamilienkalenderSuche extends HTMLElement {
     PebsPosition.anbinden(this.shadowRoot);
     this._mk = new PebsMarkieren(this.shadowRoot);
     PebsLeeren.anbinden(this.shadowRoot);
+    PebsAz.anbinden(this.shadowRoot); // Auswahllisten von A bis Z
     this._suche = "";
     this._auf = new Set();
     this._mehr = {};
