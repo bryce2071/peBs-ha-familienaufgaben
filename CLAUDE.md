@@ -21,7 +21,7 @@ zum Suchen mit `grep`. Kommt eine Funktion dazu oder zieht sie um, Überblick un
 | Serien und Folgetermine | `logik.py` | `_serie`, `_naechster`, `_folge_datum`, `_folge` |
 | Erinnerungen | `logik.py`, `kern.py` | `_er_faellig`, `_erinnerungsplan`, `_async_erinnerungen_pruefen` |
 | Meldungen an Personen (App und andere Wege) | `logik.py`, `kern.py` | `_meldungstext`, `_verteilen`, `_async_senden` |
-| Einstellungen | `logik.py`, Karte | `_einst_sauber` |
+| Einstellungen (blauer Bereich hinter dem Zahnrad) | `logik.py`, Karte | `_einst_sauber`, `_plZeichnen`, `_einstHtml`, `_eKlick`, `_einstKlick`, `_einstSpeichern` |
 | peBs-Verbund, Verweise auf andere Einträge | `logik.py` | `verbund_eintraege`, `verweise` |
 | Aufgaben aus anderen Karten („Als Aufgabe“), Dienst `verweise`, Abgleich | Karte, `kern.py`, `logik.py` | `neueAufgabe`, `_vorlageAnwenden`, `__faWeitergebenBruecke`, `_dienst_verweise` |
 | Orange Zahlen, Untergruppen im Menü | Karte, `logik.py`, `sensor.py` | `FA_MENUE_GRUPPEN`, `_merkmale`, `menueWahl`, `_menue_merkmale` |
@@ -226,7 +226,7 @@ Im Dashboard steht eine Karte, die allein auf einer Ansicht ist, in einer Ansich
   eigenes Zahnrad mehr. Hat die Karte keine eigenen Einstellungen, zeigt sie das Zahnrad nur, wenn Menü-Zahlen nachfragt.
 - In dieser Karte:
   - `.hilfen` in der Karte bleibt leer; `_hilfeListe()` und `_hilfeAllgemein()` gehen an `PebsLeiste` (ohne `neu`, die Karte baut ihr Gerüst nur einmal).
-  - Die Einstellungen sind weiter ein Fenster (`_einstOeffnen`, Zahnrad in der Kopfzeile) – noch nicht in den blauen Bereich umgezogen.
+  - Die Einstellungen stehen seit 1.25.0 im blauen Bereich (siehe unten „Einstellungen im blauen Bereich“).
 - Auf- und Zuklappen: gemeinsamer Baustein `PebsKlappen` (unverändert aus peBs News 1.10.0), eingebunden mit
   `PebsKlappen.anbinden(shadowRoot)` – Doppelpfeil rechts an jeder aufklappbaren Zeile, ganze Zeile antippbar, Zeile
   „Zuklappen“ am Ende; ausnehmen mit `data-pebs-klapp="aus"`. Keine eigene `summary::after`-Gestaltung in der Karte.
@@ -240,3 +240,23 @@ Im Dashboard steht eine Karte, die allein auf einer Ansicht ist, in einer Ansich
 - Aufklappbare Zeilen im grünen und blauen Bereich hinterlegt (`--pl-zeile` grau, `--pl-zeile-offen` hellgrün/hellblau, oben und „Zuklappen“ unten) und schmaler.
 - Im blauen Bereich keine Trennlinien (`section`, `hr`) und kein Leerraum vor den Überschriften-Balken.
 - Versionsnummer rechts in der Kopfzeile: Getter `pebsVersion` der Karte (oder `version` an `PebsLeiste.zeichnen`); eigene Versionszeilen in Erklärungen/Einstellungen entfernt.
+
+### Einstellungen im blauen Bereich (ab 1.25.0)
+
+- Wunsch des Nutzers (31.12.2026): Das Einstellungs-Fenster zieht in den blauen Bereich hinter dem Zahnrad über der Karte;
+  das Zahnrad in der Kopfzeile der Karte ist weg. Fenster gibt es nur noch für Aufgabe, Termin planen, „Ich bin“ und Löschen.
+- `_plZeichnen()` ruft `PebsLeiste.zeichnen` mit `einst: () => this._einstHtml()`, `einstHilfe`, `geaendert`, `schonen: true`
+  und `neu`. `_einstHtml()` liefert `<div class="fa-einst">…` mit Fehlerzeile (`.d-fehler`) und Fuß („Änderungen verwerfen“, „Speichern“).
+- Entwurf `this._ef` (`_efAnlegen`): entsteht beim ersten Zeichnen des offenen Bereichs, bleibt beim Zuklappen erhalten, solange
+  etwas geändert ist (`_efGeaendert`, oranger Punkt am Zahnrad über `_efMerk`), und wird nach „Speichern“ oder „Änderungen verwerfen“
+  neu aus den gespeicherten Einstellungen gebaut. Der Bereich bleibt nach dem Speichern offen.
+- Ereignisse: Die Karte fängt `click`, `input`, `change`, `keydown` an ihrer Wurzel ab und leitet, was in `#pl-einst-inhalt` liegt,
+  an `_eKlick` → `_einstKlick`/`_erKlick` sowie `_dEingabe(e, "einst")`/`_dAenderung(e, "einst")` – dieselben Funktionen wie die
+  Fenster, der zweite Parameter `art` ersetzt dort `this._dlg`. Neu zeichnen nur über `_einstZeichnen()` (bzw. `_dNeu(art)`): Es wählt
+  das Feld vorher ab, weil der Baustein mit `schonen` den Bereich stehen lässt, solange ein Feld (auch ein Haken) ausgewählt ist.
+- Stil: `CSS_EINST` wird beim Laden aus `CSS_EBENE` erzeugt (jede Regel mit `.fa-einst ` davor, ohne die Regeln für das Fenster
+  selbst). Neue Regeln für Einstellungen deshalb weiter in `CSS_EBENE` schreiben; Abweichungen für den blauen Bereich am Ende von `CSS_EINST`.
+- Rückmeldung beim Speichern: `_spKarte` (`PebsSpeichern` an der Wurzel der Karte), Fehler über `_einstFehler`.
+- Geprüft am 31.12.2026 im Test-Browser (echtes Chrome, nachgebautes Home Assistant mit echten Einstellungen): Haken, Reihenfolge,
+  Kategorie und Person dazu, Erinnerungs-Vorgabe, Zuklappen mit Entwurf, Fehler beim Speichern, Speichern, Verwerfen, „Ich bin“,
+  Tippen während Home Assistant neu zeichnet; im echten Home Assistant vom Nutzer noch nicht angesehen.

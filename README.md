@@ -63,7 +63,7 @@ Home-Assistant-App auf den Handys.
   Für alle anderen fragt die Karte beim ersten Öffnen, wer man ist (wird pro Gerät und für das
   Benutzerkonto gemerkt).
 - **Benachrichtigungen:** Die Karte ordnet beim ersten Start jeder Person ihre Handys zu
-  (aus den Geräte-Trackern der Person). In der Karte unter **Einstellungen** lässt sich das ändern,
+  (aus den Geräte-Trackern der Person). In der Karte unter **Einstellungen** (Zahnrad rechts über der Karte, seit 1.25.0 kein Fenster mehr) lässt sich das ändern,
   ebenso Kategorien, externe Personen, WhatsApp-Nummern und E-Mail-Adressen, Standard-Erinnerungen,
   die tägliche Übersicht, die Standardansicht und die Aufbewahrung. Ein Testknopf je Person zeigt,
   ob App, WhatsApp und E-Mail ankommen.

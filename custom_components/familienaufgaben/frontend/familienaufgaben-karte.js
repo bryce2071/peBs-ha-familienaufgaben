@@ -7,7 +7,7 @@
  * Für andere Karten: customElements.get("familienaufgaben-karte").neueAufgabe(hass, vorlage) öffnet das Formular
  * „Neue Aufgabe“ vorausgefüllt über der aktuellen Seite (siehe dort).
  */
-const FA_VERSION = "1.24.1";
+const FA_VERSION = "1.25.0";
 
 /* Untergruppen, die einzeln im Menü mitzählen können (ab 1.20.0): Schlüssel wie in KARTEN von „peBs Menü-Zahlen“ */
 const FA_MENUE_GRUPPEN = [["offen", "offen"], ["neu", "neu"], ["planung", "in planung"], ["arbeit", "in bearbeitung"], ["heute", "heute"], ["ueberfaellig", "überfällig"], ["verpasst", "verpasst"]];
@@ -1168,6 +1168,21 @@ PebsPosition.MAX = 10000; // … höchstens aber so lange
 // das Neuzeichnen der Karte. arbeit() meldet: false = nicht gespeichert, Text = nicht gespeichert mit Grund,
 // Fehler werfen = nicht gespeichert mit Fehlertext, null = abgebrochen bzw. Rückfrage (keine Anzeige),
 // alles andere = gespeichert.
+// Stil der Einstellungen im blauen Bereich über der Karte (ab 1.25.0): dieselben Regeln wie früher im Fenster, aber nur
+// innerhalb von .fa-einst – so stören sie die Karte nicht. Regeln für das Fenster selbst (.dlg, .hinter, .toast …) fallen weg.
+const CSS_EINST = CSS_EBENE
+  .replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "")
+  .replace(/([^{}]+)\{([^{}]*)\}/g, (m, sel, regeln) => {
+    const s = sel.split(",").map((x) => x.trim()).filter((x) => x && !/^(:host|\.hinter|\.dlg|\.toast|\.d-kopf|\.d-titel|\.d-inhalt|\.d-fuss)/.test(x));
+    return s.length ? `${s.map((x) => `.fa-einst ${x}`).join(", ")} {${regeln}}\n` : "";
+  }) + `
+  .fa-einst { font-size: 14px; }
+  .fa-einst .abschnitt, .fa-einst .abschnitt:first-child { margin: 0; padding: 0 0 6px; border: 0; }
+  #pl .pl-einst #pl-einst-inhalt .fa-einst > .abschnitt:first-child > h3:first-child { margin-top: 0; }
+  #pl .pl-einst #pl-einst-inhalt .fa-einst h3, #pl .pl-einst #pl-einst-inhalt .fa-einst h4 { color: var(--primary-text-color); }
+  .fa-einst .geraete-box summary { color: var(--primary-text-color); padding-left: 8px; }
+  .fa-einst .e-fuss { display: flex; gap: 8px; justify-content: flex-end; align-items: center; flex-wrap: wrap; margin: 12px 0 2px; }
+`;
 class PebsSpeichern {
   constructor(wurzel) {
     this.wurzel = wurzel;
@@ -2762,6 +2777,12 @@ class FamilienaufgabenKarte extends HTMLElement {
     return this.__spDlg;
   }
 
+  // dasselbe für „Speichern“ in den Einstellungen (blauer Bereich über der Karte, ab 1.25.0)
+  get _spKarte() {
+    if (!this.__spKarte) this.__spKarte = new PebsSpeichern(this.shadowRoot);
+    return this.__spKarte;
+  }
+
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -2989,14 +3010,13 @@ class FamilienaufgabenKarte extends HTMLElement {
   _aufbauen() {
     const r = this.shadowRoot;
     r.innerHTML = `
-      <style>${CSS_BASIS}${CSS_KARTE}</style>
+      <style>${CSS_BASIS}${CSS_KARTE}${CSS_EINST}</style>
       <ha-card>
         <div class="kopf">
           <div class="titelzeile">
             <ha-icon icon="mdi:clipboard-check-multiple-outline"></ha-icon>
             <div class="titel"></div>
             <button class="ich" data-a="ich" title="Wer bist du?"></button>
-            <button class="icon-btn" data-a="einstellungen" title="Einstellungen"><ha-icon icon="mdi:cog-outline"></ha-icon></button>
           </div>
           <div class="zahlen"></div>
         </div>
@@ -3026,6 +3046,15 @@ class FamilienaufgabenKarte extends HTMLElement {
         <div class="fuss"></div>
       </ha-card>`;
     r.addEventListener("click", (e) => this._klick(e));
+    // Einstellungen im blauen Bereich (ab 1.25.0): Klicks und Eingaben dort gehen an dieselben Funktionen wie früher im Fenster
+    const imEinst = (e) => {
+      const z = this._einstKnoten();
+      return !!z && (e.composedPath ? e.composedPath().includes(z) : z.contains(e.target));
+    };
+    r.addEventListener("click", (e) => { if (imEinst(e)) this._eKlick(e); });
+    r.addEventListener("input", (e) => { if (imEinst(e) && this._ef) { this._efMerk(); this._dEingabe(e, "einst"); } });
+    r.addEventListener("change", (e) => { if (imEinst(e) && this._ef) { this._efMerk(); this._dAenderung(e, "einst"); } });
+    r.addEventListener("keydown", (e) => { if (imEinst(e)) this._eTaste(e); });
     r.querySelector(".suche input").addEventListener("input", (e) => {
       this._suche = e.target.value;
       this._zeichneListe();
@@ -3071,11 +3100,99 @@ class FamilienaufgabenKarte extends HTMLElement {
     this._zeichneListe();
     r.querySelector(".hilfen").innerHTML = ""; // ab 1.24.0: Erklärungen stehen hinter dem Fragezeichen über der Karte
     PebsKlappen.anbinden(r);
-    PebsLeiste.zeichnen(this, { hilfe: () => [["Zur Liste", this._hilfeListe()], ["Allgemein", this._hilfeAllgemein()]] });
+    this._plZeichnen();
     r.querySelector(".fuss").textContent = `Familienaufgaben ${FA_VERSION}`;
   }
 
   pebsEinstellungenPlatz() { return PebsLeiste.platz(this); }
+
+  /* Zeile mit Fragezeichen und Zahnrad über der Karte (Baustein PebsLeiste). Ab 1.25.0 stehen dort auch die Einstellungen
+     der Karte (früher ein Fenster): Der Entwurf this._ef entsteht beim Öffnen und bleibt, solange etwas geändert ist. */
+  _plZeichnen() {
+    if (!PebsLeiste.offen(this, "einst") && !this._efGeaendert) this._ef = null;
+    PebsLeiste.zeichnen(this, {
+      hilfe: () => [["Zur Liste", this._hilfeListe()], ["Allgemein", this._hilfeAllgemein()]],
+      einst: this._daten && this._hass ? () => this._einstHtml() : undefined,
+      einstHilfe: () => this._hilfeEinst(),
+      geaendert: !!this._efGeaendert,
+      schonen: true, // nicht neu setzen, während in einem Feld getippt wird
+      neu: () => this._plZeichnen(),
+    });
+  }
+
+  // Knoten mit den Einstellungen der Karte – nur solange der blaue Bereich offen ist
+  _einstKnoten() {
+    const p = this._pl;
+    return p && p.einst && p.knoten ? p.knoten.querySelector("#pl-einst-inhalt") : null;
+  }
+
+  // Einstellungen neu zeichnen (nach einem Klick oder Haken)
+  _einstZeichnen() {
+    if (this._efZeichnet) return;
+    this._efZeichnet = true;
+    try {
+      const z = this._einstKnoten(), a = this.shadowRoot.activeElement;
+      // Der Baustein lässt den Bereich stehen, solange ein Feld darin ausgewählt ist – auch ein Haken. Deshalb vorher abwählen.
+      if (z && a && z.contains(a) && typeof a.blur === "function") a.blur();
+      this._plZeichnen();
+    } finally {
+      this._efZeichnet = false;
+    }
+  }
+
+  // merkt, dass in den Einstellungen etwas geändert und noch nicht gespeichert ist (oranger Punkt am Zahnrad)
+  _efMerk() {
+    if (this._efGeaendert || !this._ef) return;
+    this._efGeaendert = true;
+    const p = this._pl;
+    if (p && p.knoten && p.opt) {
+      p.opt.geaendert = true;
+      PebsLeiste.leiste(this);
+    }
+  }
+
+  _eKlick(e) {
+    const z = this._einstKnoten();
+    const el = e.target.closest ? e.target.closest("[data-d]") : null;
+    if (!el || !z || !z.contains(el) || !this._ef) return;
+    const d = el.dataset.d;
+    if (d.startsWith("er-")) {
+      this._efMerk();
+      this._erKlick(el, d);
+      return;
+    }
+    if (!["ich", "geraete-auf", "kontakte-auf", "kontakt-test", "papier-leeren", "zurueck", "speichern", "verwerfen"].includes(d)) this._efMerk();
+    this._einstKlick(el, d);
+  }
+
+  _eTaste(e) {
+    if (e.key !== "Enter" || !e.target.dataset || e.target.dataset.f !== "neuExtern" || !this._ef) return;
+    e.preventDefault();
+    e.target.value = ""; // der Name steht schon im Entwurf
+    this._efMerk();
+    this._einstKlick(null, "ext-dazu");
+  }
+
+  // Fehler in den Einstellungen zeigen; gibt false zurück (= nicht gespeichert, für die Rückmeldung am Knopf)
+  _einstFehler(text) {
+    this._efFehler = text;
+    const z = this._einstKnoten();
+    const el = z && z.querySelector(".d-fehler");
+    if (el) {
+      el.textContent = text;
+      PebsPosition.zeigen(el);
+    }
+    return false;
+  }
+
+  _hilfeEinst() {
+    return this._hilfe("einst", "Einstellungen ändern und speichern", [
+      "Die Einstellungen der Familienaufgaben stehen seit 1.25 hier im blauen Bereich hinter dem Zahnrad über der Karte. Das Zahnrad in der Kopfzeile der Karte und das Fenster „Einstellungen“ gibt es nicht mehr.",
+      "Geändert wird erst mit <b>Speichern</b> ganz unten. Bis dahin zeigt das Zahnrad einen orangen Punkt, und der Entwurf bleibt erhalten, auch wenn du den Bereich zuklappst. „Änderungen verwerfen“ holt den gespeicherten Stand zurück.",
+      "Sofort wirken nur „Ich bin“, der Knopf „Test“ bei den Nummern und Adressen sowie „Zurück“ und „Papierkorb leeren“ im Papierkorb.",
+      "Darunter stehen die Schalter „Im Menü mitzählen“. Sie gehören zu „peBs Menü-Zahlen“ und wirken sofort, ohne Speichern.",
+    ]);
+  }
   get pebsVersion() { return FA_VERSION; } // steht rechts in der Kopfzeile des grünen und des blauen Bereichs
 
   // ---------------------------------------------------------------- Erklärungen
@@ -3100,7 +3217,7 @@ class FamilienaufgabenKarte extends HTMLElement {
   _hilfeAllgemein() {
     const tage = (this._daten && this._einst().erledigte_behalten_tage) || 90;
     return this._hilfe("allgemein", "Wichtig zu wissen", [
-      "<b>Fragezeichen und Zahnrad (neu in 1.24):</b> Alle Erklärungen stehen jetzt hinter dem <b>Fragezeichen</b> rechts über der Karte – immer nur die zu dem, was gerade offen ist, und darunter „Allgemein“. Das <b>Zahnrad</b> daneben öffnet die Einstellungen; bei dieser Karte sind das die Schalter „Im Menü mitzählen“ – die Einstellungen der Familienaufgaben selbst öffnet weiterhin das Zahnrad in der Kopfzeile der Karte. Nur die beiden Zeichen öffnen. Der Bereich geht direkt darunter auf (Erklärungen grün, Einstellungen blau umrandet) und lässt sich oben und unten über die Zeile mit dem Pfeil schließen.",
+      "<b>Fragezeichen und Zahnrad (neu in 1.24):</b> Alle Erklärungen stehen jetzt hinter dem <b>Fragezeichen</b> rechts über der Karte – immer nur die zu dem, was gerade offen ist, und darunter „Allgemein“. Das <b>Zahnrad</b> daneben öffnet die Einstellungen; bei dieser Karte sind das seit 1.25 alle Einstellungen der Familienaufgaben und darunter die Schalter „Im Menü mitzählen“ – das Zahnrad in der Kopfzeile der Karte und das Fenster „Einstellungen“ gibt es nicht mehr. Nur die beiden Zeichen öffnen. Der Bereich geht direkt darunter auf (Erklärungen grün, Einstellungen blau umrandet) und lässt sich oben und unten über die Zeile mit dem Pfeil schließen.",
       "<b>Auf- und Zuklappen (neu in 1.24):</b> Jede aufklappbare Zeile zeigt rechts einen Doppelpfeil und reagiert auf ganzer Breite. Ist sie offen, steht an ihrem Ende die Zeile „Zuklappen“; ein Tipp auf die offene Überschrift schließt sie ebenfalls. Neu in 1.24.1: Aufklappbare Zeilen sind hinterlegt (zugeklappt grau, offen hellgrün bzw. in den Einstellungen hellblau) und schmaler, in den Einstellungen gibt es keine Trennlinien und Leerräume mehr vor den Überschriften, und die Versionsnummer steht rechts in der Kopfzeile neben dem Pfeil.",
       "Eine gemeinsame Liste für die ganze Familie: Alle können Aufgaben und Termine eintragen, übernehmen, planen und erledigen.",
       "<b>Wer bist du?</b> oben rechts legt fest, wer dieses Gerät benutzt – danach richten sich „Übernehmen“, „Meine“ und wer benachrichtigt wird. Personen mit eigenem Home-Assistant-Benutzer werden selbst erkannt.",
@@ -3110,7 +3227,7 @@ class FamilienaufgabenKarte extends HTMLElement {
       `Gelöschtes liegt im Papierkorb (Einstellungen) und lässt sich wiederherstellen; Erledigtes verschwindet nach ${esc(tage)} Tagen.`,
       "<b>Erledigt an einer Stelle – erledigt überall (neu in 1.18):</b> Hakst du eine Aufgabe ab, die mit „Als Aufgabe“ aus einer anderen peBs-Karte kam, gilt auch der Eintrag dort als erledigt (z. B. ein Hinweis in peBs Kontoauszüge) – samt derselben Sache in den anderen peBs-Integrationen. Umgekehrt hakt sich die Aufgabe hier von selbst ab, wenn der Eintrag dort erledigt oder ignoriert wird; unter der Aufgabe steht dann „Erledigt … in peBs Kontoauszüge“. Öffnet man den Eintrag dort wieder, öffnet sich auch die Aufgabe wieder – aber nur, wenn sie über die Zentrale abgehakt wurde; was jemand selbst erledigt hat, bleibt erledigt. Das läuft über die Zentrale im peBs Assistenten (ab 1.69).",
       "<b>Aufgaben aus anderen Karten:</b> In peBs Versicherungen &amp; Verträge und in peBs Hausanalyse Live legt „Als Aufgabe“ unter einer Antwort von Claude eine Aufgabe an – in Versicherungen auch unter jedem Befund, Prüfpunkt, jeder Steuer-Aufgabe, den Eckdaten eines Vertrags, unter jedem Dokument, jedem Eintrag im Tab „Wissen“ und jeder Frist. Dort öffnet sich dieses Formular „Neue Aufgabe“ vorausgefüllt (Titel, Notiz mit Frage, kompletter Antwort und Quellen bzw. mit den Angaben des Eintrags, Tag #Versicherungen bzw. #Haus; bei einer Frist auch „Bis Datum“ = Datum der Frist bzw. der Termin) – den Rest ergänzt man und speichert. Die Karte, aus der sie kommt, zeigt danach auf jedem Gerät „Als Aufgabe angelegt: …“ mit einem Link, der hierher zur Aufgabe springt (die Aufgabe merkt sich, aus welchem Eintrag sie kommt; ist sie erledigt, steht „erledigt“ dahinter, ist sie gelöscht, verschwindet der Hinweis). Das gilt für alle peBs-Karten mit „Als Aufgabe“: Was sich ein Gerät gemerkt hat (auch ältere Aufgaben), meldet es beim Laden der Seite hierher, und jedes Gerät holt sich die Liste – bei Karten mit älterem Baustein erscheint der Hinweis nach dem nächsten Laden der Seite, erledigte mit „(erledigt)“.",
-      "<b>Speichern</b> (Aufgabe, Termin, Einstellungen): Der Knopf blinkt „Wird gespeichert …“. Danach schließt sich der Dialog und unten steht kurz „Gespeichert.“ bzw. „Aufgabe angelegt.“ – klappt es nicht, bleibt der Dialog offen, der Knopf zeigt rot „✗ Nicht gespeichert“ und der Grund steht im Dialog.",
+      "<b>Speichern</b> (Aufgabe, Termin, Einstellungen): Der Knopf blinkt „Wird gespeichert …“. Danach schließt sich der Dialog und unten steht kurz „Gespeichert.“ bzw. „Aufgabe angelegt.“ – klappt es nicht, bleibt der Dialog offen, der Knopf zeigt rot „✗ Nicht gespeichert“ und der Grund steht im Dialog. Die Einstellungen (blauer Bereich hinter dem Zahnrad) bleiben nach dem Speichern offen, der Knopf zeigt kurz „✓ Gespeichert“.",
       "<b>Markieren und kopieren:</b> Texte und Zahlen lange antippen (Handy, Tablet) oder mit der Maus ziehen bzw. doppelt klicken – dann wie gewohnt kopieren. Solange etwas markiert ist, aktualisiert sich die Karte nicht, damit die Markierung bleibt; danach holt sie es nach.",
       "<b>Volle Breite (neu in 1.23):</b> Die Karte nutzt immer die ganze Breite des Fensters – am Handy, am Tablet und am Rechner. Sie ist nicht mehr auf eine feste Breite begrenzt und steht nicht mehr schmal in der Mitte.",
       "<b>Auswahllisten von A bis Z (neu in 1.22):</b> Auswahllisten mit Namen – zum Beispiel Personen, Kategorien, Konten oder Gruppen – sind alphabetisch sortiert, ebenso die Vorschläge, die beim Tippen in einem Feld erscheinen. Umlaute stehen bei ihrem Grundbuchstaben (Ä bei A), Groß- und Kleinschreibung spielt keine Rolle. Einträge wie „alle“, „automatisch“ oder „bitte wählen“ bleiben oben, ein Eintrag zum Neuanlegen bleibt unten. Listen mit eigener Reihenfolge – Zeiträume, Jahre, Sortierung, Zustand, Einheiten – bleiben, wie sie sind.",
@@ -3898,7 +4015,6 @@ class FamilienaufgabenKarte extends HTMLElement {
     let html = "";
     if (this._dlg === "aufgabe") html = this._formHtml();
     else if (this._dlg === "plan") html = this._planHtml();
-    else if (this._dlg === "einst") html = this._einstHtml();
     else if (this._dlg === "ich") html = this._ichHtml();
     else if (this._dlg === "loeschen") html = this._loeschenHtml();
     d.innerHTML = html;
@@ -3949,22 +4065,22 @@ class FamilienaufgabenKarte extends HTMLElement {
     }
     if (this._dlg === "aufgabe") this._formKlick(el, d);
     else if (this._dlg === "plan") this._planKlick(el, d);
-    else if (this._dlg === "einst") this._einstKlick(el, d);
     else if (this._dlg === "ich") this._ichKlick(el, d);
     else if (this._dlg === "loeschen") this._loeschenKlick(el, d);
   }
 
-  _dEingabe(e) {
+  // art: welches Fenster (this._dlg) – oder "einst" für die Einstellungen im blauen Bereich über der Karte
+  _dEingabe(e, art = this._dlg) {
     const f = e.target.dataset.f;
     if (!f) return;
-    const ziel = this._dlg === "aufgabe" ? this._form : this._dlg === "plan" ? this._plan : this._dlg === "einst" ? this._ef : null;
+    const ziel = art === "aufgabe" ? this._form : art === "plan" ? this._plan : art === "einst" ? this._ef : null;
     if (!ziel) return;
     if (e.target.type === "checkbox") return;
     if (f.startsWith("kat:")) {
       const [, i, feld] = f.split(":");
       ziel.kategorien[+i][feld] = e.target.value;
       if (feld === "icon") {
-        const btn = this._ebene().querySelector(`[data-d="kat-icon"][data-i="${i}"] ha-icon`);
+        const btn = (art === "einst" ? this._einstKnoten() : this._ebene()).querySelector(`[data-d="kat-icon"][data-i="${i}"] ha-icon`);
         if (btn) btn.setAttribute("icon", e.target.value);
       }
       return;
@@ -3974,13 +4090,13 @@ class FamilienaufgabenKarte extends HTMLElement {
       return;
     }
     ziel[f] = e.target.value;
-    if (this._dlg === "aufgabe" && ["frist_n", "frist_einheit", "serie_n", "geplant", "zeit", "frist"].includes(f)) this._formVorschau();
+    if (art === "aufgabe" && ["frist_n", "frist_einheit", "serie_n", "geplant", "zeit", "frist"].includes(f)) this._formVorschau();
   }
 
-  _dAenderung(e) {
+  _dAenderung(e, art = this._dlg) {
     const f = e.target.dataset.f;
     if (!f) return;
-    const ziel = this._dlg === "aufgabe" ? this._form : this._dlg === "plan" ? this._plan : this._dlg === "einst" ? this._ef : null;
+    const ziel = art === "aufgabe" ? this._form : art === "plan" ? this._plan : art === "einst" ? this._ef : null;
     if (!ziel) return;
     if (e.target.type === "checkbox") {
       if (f.startsWith("melden:")) {
@@ -3998,18 +4114,23 @@ class FamilienaufgabenKarte extends HTMLElement {
         av[feld] = STATUS.map((s) => s.id).filter((s) => l.has(s));
       } else if (f === "ansicht_leer") this._efAnsicht().leere_tage_ausblenden = e.target.checked;
       else ziel[f] = e.target.checked;
-      if (this._dlg === "einst") this._dlgZeichnen();
+      if (art === "einst") this._dNeu(art);
       return;
     }
     if (f.startsWith("kat:")) return;
     if (this._feldSetzen(f, e.target.value)) {
-      if (/^ers?:\d+:einheit$/.test(f)) this._dlgZeichnen();
+      if (/^ers?:\d+:einheit$/.test(f)) this._dNeu(art);
       else if (f.startsWith("er:")) this._erVorschauAktualisieren();
       return;
     }
     ziel[f] = e.target.value;
-    if (e.target.dataset.neu === "1") this._dlgZeichnen();
-    else if (this._dlg === "aufgabe") this._formVorschau();
+    if (e.target.dataset.neu === "1") this._dNeu(art);
+    else if (art === "aufgabe") this._formVorschau();
+  }
+
+  _dNeu(art) {
+    if (art === "einst") this._einstZeichnen();
+    else this._dlgZeichnen();
   }
 
   _dTaste(e) {
@@ -4028,11 +4149,6 @@ class FamilienaufgabenKarte extends HTMLElement {
     if (f === "externName") {
       e.preventDefault();
       this._externDazu();
-      return;
-    }
-    if (f === "neuExtern") {
-      e.preventDefault();
-      this._einstKlick(null, "ext-dazu");
       return;
     }
     if (this._dlg === "aufgabe" && f === "titel") {
@@ -4645,10 +4761,10 @@ class FamilienaufgabenKarte extends HTMLElement {
       } else r.kanaele.push(w);
       r.kanaele.sort((x, y) => ER_KANAL.findIndex((q) => q.id === x) - ER_KANAL.findIndex((q) => q.id === y));
     } else return;
-    this._dlgZeichnen();
+    this._dNeu(p === "ers" ? "einst" : this._dlg);
     if (fokus)
       setTimeout(() => {
-        const x = this._ebene().querySelector(fokus);
+        const x = (p === "ers" ? this._einstKnoten() : this._ebene()).querySelector(fokus);
         if (x) {
           x.focus();
           x.select();
@@ -4866,7 +4982,15 @@ class FamilienaufgabenKarte extends HTMLElement {
   }
 
   // ---------------------------------------------------------------- Einstellungen
+  // ab 1.25.0 kein Fenster mehr: öffnet den blauen Bereich hinter dem Zahnrad über der Karte
   _einstOeffnen() {
+    PebsLeiste.oeffnen(this, "einst", true);
+    const k = this._pl && this._pl.knoten;
+    if (k) PebsPosition.zeigen(k.querySelector("#pl-einst") || k);
+  }
+
+  // Entwurf der Einstellungen – wird erst mit „Speichern“ übernommen
+  _efAnlegen() {
     const e = JSON.parse(JSON.stringify(this._einst()));
     this._ef = {
       kategorien: e.kategorien || [],
@@ -4888,7 +5012,8 @@ class FamilienaufgabenKarte extends HTMLElement {
       neuExtern: "",
       iconOffen: null,
     };
-    this._dlgOeffnen("einst");
+    this._efFehler = "";
+    this._efGeaendert = false;
   }
 
   _efAnsicht() {
@@ -4932,6 +5057,7 @@ class FamilienaufgabenKarte extends HTMLElement {
   }
 
   _einstHtml() {
+    if (!this._ef) this._efAnlegen();
     const e = this._ef;
     const dienste = Object.keys((this._hass.services && this._hass.services.notify) || {})
       .filter((d) => d.startsWith("mobile_app_"))
@@ -5022,18 +5148,22 @@ class FamilienaufgabenKarte extends HTMLElement {
         ${papier.length ? `<div class="reihe" style="margin-bottom:6px"><button type="button" class="sekundaer gefahr" data-d="papier-leeren"><ha-icon icon="mdi:delete-sweep-outline"></ha-icon>Papierkorb leeren</button></div>` : ""}
         ${papier.length ? papier.map((p) => `<div class="papier"><span>${esc(p.titel)} <span class="hilfe">· ${esc(fmtZeitpunkt(p.geloescht, heute))}</span></span><button type="button" class="sekundaer" data-d="zurueck" data-id="${esc(p.id)}"><ha-icon icon="mdi:restore"></ha-icon>Zurück</button></div>`).join("") : '<div class="hilfe" style="margin:0">leer</div>'}
       </div>`;
-    const fuss = `<span class="platz"></span><button class="sekundaer" data-d="zu">Abbrechen</button>
-      <button class="primaer" data-d="speichern"><ha-icon icon="mdi:content-save-outline"></ha-icon>Speichern</button>`;
-    return this._dlgRahmen("Einstellungen", inhalt, fuss);
+    return `<div class="fa-einst">${inhalt}<div class="d-fehler">${esc(this._efFehler || "")}</div>
+      <div class="e-fuss"><button type="button" class="sekundaer" data-d="verwerfen" title="Holt den gespeicherten Stand zurück">Änderungen verwerfen</button>
+        <button type="button" class="primaer" data-d="speichern"><ha-icon icon="mdi:content-save-outline"></ha-icon>Speichern</button></div></div>`;
   }
 
   async _einstKlick(el, d) {
     const e = this._ef;
     switch (d) {
       case "ich":
-        this._dlgSchliessen();
         this._ichOeffnen();
         return;
+      case "verwerfen":
+        this._ef = null;
+        this._efGeaendert = false;
+        this._efFehler = "";
+        break;
       case "geraete-auf":
         e.geraeteOffen = !e.geraeteOffen;
         return;
@@ -5090,7 +5220,7 @@ class FamilienaufgabenKarte extends HTMLElement {
           const r = await this._dienst("papierkorb_leeren", {});
           if (r.ok && this._daten) this._daten.papierkorb = [];
         } catch (err) {
-          this._fehlerZeigen(`Fehler: ${(err && (err.message || err.code)) || err}`);
+          this._einstFehler(`Fehler: ${(err && (err.message || err.code)) || err}`);
         }
         break;
       }
@@ -5101,23 +5231,24 @@ class FamilienaufgabenKarte extends HTMLElement {
         break;
       }
       case "speichern":
-        // Der Knopf zeigt „Wird gespeichert …“; danach schließt sich der Dialog (Meldung unten) oder er wird rot
-        await this._spDlg.speichern(el, () => this._einstSpeichern(el, e));
+        // Der Knopf zeigt „Wird gespeichert …“, danach „✓ Gespeichert“ oder rot „✗ Nicht gespeichert“ (der Grund steht darüber)
+        await this._spKarte.speichern(el, () => this._einstSpeichern(el, e));
         return;
       default:
         return;
     }
-    this._dlgZeichnen();
+    this._einstZeichnen();
   }
 
-  // Einstellungen speichern – Ergebnis: true = gespeichert, false = nicht (der Grund steht im Dialog)
+  // Einstellungen speichern – Ergebnis: true = gespeichert, false = nicht (der Grund steht über dem Knopf)
   async _einstSpeichern(el, e) {
+    this._efFehler = "";
     if (e.neuExtern && e.neuExtern.trim()) {
       const n = e.neuExtern.trim().slice(0, 40);
       if (!e.externe.some((x) => x.toLowerCase() === n.toLowerCase())) e.externe.push(n);
     }
     const ers = erBereinigt(e.erinnerungen_standard);
-    if (ers.fehler) return this._fehlerZeigen(ers.fehler);
+    if (ers.fehler) return this._einstFehler(ers.fehler);
     el.disabled = true;
     try {
       const r = await this._dienst("einstellungen", {
@@ -5140,7 +5271,7 @@ class FamilienaufgabenKarte extends HTMLElement {
       });
       if (!r.ok) {
         el.disabled = false;
-        return this._fehlerZeigen(r.fehler || "Speichern ging nicht.");
+        return this._einstFehler(r.fehler || "Speichern ging nicht.");
       }
       const ansichtVorher = JSON.stringify(this._ansicht());
       if (this._daten) this._daten.einstellungen = r.einstellungen;
@@ -5148,13 +5279,15 @@ class FamilienaufgabenKarte extends HTMLElement {
       else delete this._ui.ansicht;
       this._uiSpeichern();
       if (JSON.stringify(this._ansicht()) !== ansichtVorher) this._ansichtAnwenden();
-      this._dlgSchliessen();
+      el.disabled = false;
+      this._ef = null; // der Bereich bleibt offen und zeigt wieder den gespeicherten Stand
+      this._efGeaendert = false;
       this._zeichnen();
       this._toast("Einstellungen gespeichert.");
       return true;
     } catch (err) {
       el.disabled = false;
-      return this._fehlerZeigen(`Fehler: ${(err && (err.message || err.code)) || err}`);
+      return this._einstFehler(`Fehler: ${(err && (err.message || err.code)) || err}`);
     }
   }
 }
