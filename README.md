@@ -6,6 +6,8 @@ angelegt hat, bekommt auf dem Handy Bescheid, wenn sich daran etwas tut.
 
 *English: A shared family to-do and appointment list for Home Assistant (German user interface).*
 
+Die Kalenderkarte unter der Terminsuche lässt sich ab 1.26.0 im Karten-Editor von Home Assistant bearbeiten.
+
 ## Funktionen
 
 - **Aufgaben** mit Bezeichnung, Notiz, Kategorie, Tags, *vorgesehen für* (mehrere Personen, auch

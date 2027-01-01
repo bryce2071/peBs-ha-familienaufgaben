@@ -7,7 +7,7 @@
  * Für andere Karten: customElements.get("familienaufgaben-karte").neueAufgabe(hass, vorlage) öffnet das Formular
  * „Neue Aufgabe“ vorausgefüllt über der aktuellen Seite (siehe dort).
  */
-const FA_VERSION = "1.25.0";
+const FA_VERSION = "1.26.0";
 
 /* Untergruppen, die einzeln im Menü mitzählen können (ab 1.20.0): Schlüssel wie in KARTEN von „peBs Menü-Zahlen“ */
 const FA_MENUE_GRUPPEN = [["offen", "offen"], ["neu", "neu"], ["planung", "in planung"], ["arbeit", "in bearbeitung"], ["heute", "heute"], ["ueberfaellig", "überfällig"], ["verpasst", "verpasst"]];
@@ -3217,6 +3217,7 @@ class FamilienaufgabenKarte extends HTMLElement {
   _hilfeAllgemein() {
     const tage = (this._daten && this._einst().erledigte_behalten_tage) || 90;
     return this._hilfe("allgemein", "Wichtig zu wissen", [
+      "<b>Einstellungen in Feldern (neu in 1.26):</b> Die Kalenderkarte unter der Terminsuche (Familienkalender) lässt sich jetzt so ändern: Dashboard bearbeiten (Stift oben rechts), dann bei der Karte „Bearbeiten“. Alles steht dort in Feldern, ohne Code.",
       "<b>Fragezeichen und Zahnrad (neu in 1.24):</b> Alle Erklärungen stehen jetzt hinter dem <b>Fragezeichen</b> rechts über der Karte – immer nur die zu dem, was gerade offen ist, und darunter „Allgemein“. Das <b>Zahnrad</b> daneben öffnet die Einstellungen; bei dieser Karte sind das seit 1.25 alle Einstellungen der Familienaufgaben und darunter die Schalter „Im Menü mitzählen“ – das Zahnrad in der Kopfzeile der Karte und das Fenster „Einstellungen“ gibt es nicht mehr. Nur die beiden Zeichen öffnen. Der Bereich geht direkt darunter auf (Erklärungen grün, Einstellungen blau umrandet) und lässt sich oben und unten über die Zeile mit dem Pfeil schließen.",
       "<b>Auf- und Zuklappen (neu in 1.24):</b> Jede aufklappbare Zeile zeigt rechts einen Doppelpfeil und reagiert auf ganzer Breite. Ist sie offen, steht an ihrem Ende die Zeile „Zuklappen“; ein Tipp auf die offene Überschrift schließt sie ebenfalls. Neu in 1.24.1: Aufklappbare Zeilen sind hinterlegt (zugeklappt grau, offen hellgrün bzw. in den Einstellungen hellblau) und schmaler, in den Einstellungen gibt es keine Trennlinien und Leerräume mehr vor den Überschriften, und die Versionsnummer steht rechts in der Kopfzeile neben dem Pfeil.",
       "Eine gemeinsame Liste für die ganze Familie: Alle können Aufgaben und Termine eintragen, übernehmen, planen und erledigen.",
@@ -5465,6 +5466,10 @@ class FamilienkalenderSuche extends HTMLElement {
     }
   }
 
+  static getConfigElement() {
+    return document.createElement("familienkalender-suche-editor");
+  }
+
   static getStubConfig(hass) {
     return { entities: Object.keys((hass && hass.states) || {}).filter((e) => e.startsWith("calendar.")).slice(0, 3) };
   }
@@ -5766,6 +5771,55 @@ class FamilienkalenderSuche extends HTMLElement {
     }
   }
 }
+
+/* Editor der Terminsuche (ab 1.26.0): bettet den Editor der inneren Kalenderkarte ein. Dort stehen Kalender, Farben und
+ * Personen, die Suche übernimmt sie von selbst. */
+class FamilienkalenderSucheEditor extends HTMLElement {
+  set hass(h) { this._h = h; if (this._ed) this._ed.hass = h; }
+  set lovelace(l) { this._l = l; if (this._ed) this._ed.lovelace = l; }
+
+  setConfig(c) {
+    this._c = c;
+    if (!this.shadowRoot) this._bauen();
+    this._geben();
+  }
+
+  _bauen() {
+    this.attachShadow({ mode: "open" }).innerHTML = `
+      <style>p { margin: 0 0 12px; line-height: 1.45; } button { font: inherit; padding: 8px 12px; margin: 12px 0; border: 1px solid var(--divider-color, #ccc);
+        border-radius: 8px; background: none; color: var(--primary-color); cursor: pointer; }</style>
+      <p>Die Suchleiste hat keine eigenen Einstellungen. Hier änderst du die Kalenderkarte darunter: Kalender, Farben, Zeitraum. Die Suche übernimmt die Kalender von selbst.</p>
+      <div>Editor wird geladen …</div><button type="button" hidden>Als Code bearbeiten</button>`;
+    const platz = this.shadowRoot.querySelector("div"), knopf = this.shadowRoot.querySelector("button");
+    const text = () => { knopf.textContent = this._ed.GUImode === false ? "Mit Feldern bearbeiten" : "Als Code bearbeiten"; };
+    knopf.addEventListener("click", () => { this._ed.toggleMode(); text(); });
+    customElements.whenDefined("hui-card-element-editor").then(() => {
+      const ed = (this._ed = document.createElement("hui-card-element-editor"));
+      ed.addEventListener("config-changed", (ev) => {
+        ev.stopPropagation();
+        if (!ev.detail?.config) return;
+        this._json = JSON.stringify(ev.detail.config);
+        this._c = { ...this._c, karte: ev.detail.config };
+        this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: this._c }, bubbles: true, composed: true }));
+      });
+      // nicht an den Dialog weiterreichen, sonst schaltet er seinen eigenen Code-Knopf um
+      ed.addEventListener("GUImode-changed", (ev) => { ev.stopPropagation(); text(); });
+      platz.replaceChildren(ed);
+      knopf.hidden = typeof ed.toggleMode !== "function";
+      this._geben();
+    });
+  }
+
+  _geben() {
+    if (!this._ed) return;
+    this._ed.hass = this._h;
+    this._ed.lovelace = this._l;
+    const karte = this._c?.karte || { type: "calendar", entities: (this._c?.entities || []).map((e) => e.entity || e) };
+    const json = JSON.stringify(karte);
+    if (json !== this._json) { this._json = json; this._ed.value = karte; }
+  }
+}
+if (!customElements.get("familienkalender-suche-editor")) customElements.define("familienkalender-suche-editor", FamilienkalenderSucheEditor);
 
 if (!customElements.get("familienkalender-suche")) {
   customElements.define("familienkalender-suche", FamilienkalenderSuche);
