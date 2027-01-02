@@ -270,3 +270,17 @@ Im Dashboard steht eine Karte, die allein auf einer Ansicht ist, in einer Ansich
   umrechnen); Schalter nur so, dass „aus“ der Standard ist (`ohne_…`), weil ein fehlender Wert als „aus“ erscheint; Auswahlwerte
   als Text. `PebsFelder.sauber(config)` vor dem Mischen mit Standardwerten, geleerte Felder kommen als `undefined`.
 - Die Terminsuche hat keinen `PebsFelder`, sondern `familienkalender-suche-editor`: Er bettet den Editor der inneren Kalenderkarte ein.
+
+
+## Aufklappen statt Springen, Doppelpfeil an jeder Zeile (ab 1.27.0)
+
+- Regeln des Nutzers (2.1.2027) für alle peBs-Karten: (1) „So wenig wie möglich rumspringen“ – was er antippt, öffnet sich
+  genau dort als aufklappender Bereich; springen darf nur der Weg in den Persönlichen Berater. (2) Jede aufklappbare Zeile
+  hat rechts einen Doppelpfeil (kein einfacher Pfeil links – der sieht aus wie ein Haken), reagiert auf ganzer Breite und
+  hat unten eine Zeile „Zuklappen“, ebenfalls auf ganzer Breite.
+- Baustein `PebsKlappen` (Stand 02.01.2027, gleich in allen Karten) kann das auch für Bereiche mit eigenem Verfahren:
+  `${PebsKlappen.kopf(offen)}` in die Zeile oben (`kopf(offen, true)` mit dem Wort „aufklappen“, `kopf(offen, false, true)`,
+  wenn der Inhalt in derselben Zeile steckt), `${PebsKlappen.fuss('data-aktion="…"')}` ans Ende mit denselben data-Angaben,
+  `${PebsKlappen.kopfKlein(offen)}` an kleine Knöpfe. Keine eigenen `mdi:chevron-up/down` mehr in solche Zeilen.
+- Gruppen: `kopf(!zu)` und Zeile unten; Tage erst ab drei Aufgaben mit Zeile unten, sonst stünde sie in der Wochenansicht überall.
+  Suche: Schlüssel `aufgabe|<id>` in `_auf`.
